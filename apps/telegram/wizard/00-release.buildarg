@@ -1,0 +1,7 @@
+Select Telegram Desktop release
+Choose a release to install. Latest uses Telegram's current stable download.
+setup,build
+arg|TELEGRAM_RELEASE
+releases|telegramdesktop/tdesktop
+tag-match|^v[0-9]+\.[0-9]+\.[0-9]+$
+extra|latest

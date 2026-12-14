@@ -8,7 +8,7 @@
 
 [Telegram Desktop](https://desktop.telegram.org), the official Telegram client,
 in an `ubuntu:24.04` Distrobox container. The image unpacks the official Linux
-tarball from `telegram.org` into `/opt/Telegram`, adds the Qt/XCB and Mesa
+tarball into `/opt/Telegram`, adds the Qt/XCB and Mesa
 libraries it needs, and starts it through a small `telegram-desktop` launcher
 (see [Notes](#notes)).
 
@@ -16,9 +16,13 @@ libraries it needs, and starts it through a small `telegram-desktop` launcher
 
 ```bash
 homelab setup telegram
+homelab setup telegram TELEGRAM_RELEASE=v7.5.2
 ```
 
-No parameters and no `create_flags`.
+The dashboard's release picker lists recent Telegram Desktop versions and
+shows their release notes. The CLI defaults to `TELEGRAM_RELEASE=latest`,
+which uses Telegram's current stable download. Run `homelab help telegram` to
+list recent tags.
 
 ## What you get
 
@@ -35,9 +39,9 @@ telegram-desktop -- "tg://resolve?domain=telegram"   # open a link in it
 
 ## Updating
 
-The image downloads whatever version is current on `telegram.org` when it's
-built. Telegram's built-in updater can't replace files in `/opt/Telegram`,
-which is owned by root inside the box, so update by rebuilding:
+The dashboard checks for newer releases after a build. Telegram's built-in
+updater can't replace files in `/opt/Telegram`, which is owned by root inside
+the box, so update by rebuilding:
 
 ```bash
 homelab setup telegram

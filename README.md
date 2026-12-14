@@ -44,7 +44,7 @@ Apps with choices ask them first. Nothing is built, removed or installed until y
 
 **2. Pick a version, and see what changed.** Release pickers list the upstream releases with their dates and show the selected release's GitHub notes beside them (`PgDn`/`PgUp` scrolls).
 
-![A wizard page listing FastFlowLM releases with the selected release's notes beside them](docs/images/wizard-release.png)
+![A wizard page listing Telegram Desktop releases with the selected release's notes beside them](docs/images/wizard-release.png)
 
 **…and see when there is a newer one.** Once an app with a release picker is installed, the dashboard checks in the background (cached for six hours) whether the picker now offers a newer version. If it does, the app's IMAGE column shows `↑`, the footer shows `v1.2.0 → v1.4.0`, and the side panel opens on the release notes of every version in between instead of the README (`n` switches between the two). Versions are compared only within the track you installed from: a stable install isn't offered alphas, and `master`/`nightly` installs aren't compared at all.
 
@@ -132,7 +132,7 @@ reports from other distros are welcome.
 | App | What it is |
 |---|---|
 | [`chrome`](apps/chrome/README.md) | Google Chrome, with a stable release picker |
-| [`telegram`](apps/telegram/README.md) | Telegram Desktop |
+| [`telegram`](apps/telegram/README.md) | Telegram Desktop with a release picker |
 | [`shell-toolbox`](apps/shell-toolbox/README.md) | Zsh, Starship and friends *(host install, no container)* |
 
 ## Everyday commands
