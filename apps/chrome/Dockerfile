@@ -57,13 +57,34 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://dl-ssl.google.com/linux/linux_signing_key.pub \
+# Refresh APT when homelab rebuilds so "latest" resolves to current stable.
+ARG CACHE_BUST=0
+ARG CHROME_RELEASE=latest
+RUN echo "==> Installing Chrome ${CHROME_RELEASE} (cache-bust: ${CACHE_BUST})" \
+    && curl -fsSL https://dl-ssl.google.com/linux/linux_signing_key.pub \
     | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
     && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] \
-    http://dl.google.com/linux/chrome/deb/ stable main" \
+    https://dl.google.com/linux/chrome/deb/ stable main" \
     > /etc/apt/sources.list.d/google-chrome.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends google-chrome-stable \
+    && if [ "$CHROME_RELEASE" = latest ]; then \
+         apt-get install -y --no-install-recommends google-chrome-stable; \
+       else \
+         printf '%s\n' "$CHROME_RELEASE" | grep -Eq '^[0-9]+(\.[0-9]+){3}$' || { \
+           echo "Invalid CHROME_RELEASE: use latest or a four-part Chrome version" >&2; exit 1; \
+         }; \
+         package_version="${CHROME_RELEASE}-1"; \
+         curl --proto '=https' -fSL --retry 3 \
+           "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_${package_version}_amd64.deb" \
+           -o /tmp/google-chrome-stable.deb \
+           && test "$(dpkg-deb -f /tmp/google-chrome-stable.deb Package)" = google-chrome-stable \
+           && test "$(dpkg-deb -f /tmp/google-chrome-stable.deb Version)" = "$package_version" \
+           && apt-get install -y --no-install-recommends /tmp/google-chrome-stable.deb \
+           && rm -f /tmp/google-chrome-stable.deb; \
+       fi \
+    && version="$(dpkg-query -W -f='${Version}' google-chrome-stable)" \
+    && mkdir -p /usr/share/homelab \
+    && printf '%s\n' "${version%-*}" > /usr/share/homelab/release \
     && rm -rf /var/lib/apt/lists/*
 
 # Chrome refuses VA-API on this Mesa/radeonsi combination ("VAAPI has been

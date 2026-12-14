@@ -66,7 +66,7 @@ Priority order within each section: highest first.
 
 ## Browsers / Web
 
-- [x] `chrome` — Google Chrome
+- [x] `chrome` — Google Chrome with a stable release picker backed by Google's Linux packages
 - [ ] `brave` — Brave browser
 - [ ] `firefox-dev` — Firefox Developer Edition
 

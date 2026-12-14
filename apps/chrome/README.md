@@ -20,11 +20,19 @@ installed, and fall back to `xdg-open` when it is not.
 ## Install
 
 ```bash
-homelab setup chrome                    # AMD / Intel (default)
-homelab setup chrome CHROME_GPU=nvidia  # NVIDIA
+homelab setup chrome                              # latest stable, AMD / Intel
+homelab setup chrome CHROME_GPU=nvidia             # latest stable, NVIDIA
+homelab setup chrome CHROME_RELEASE=158.0.8127.107  # specific stable release, if available
 ```
 
-One parameter, also asked by the dashboard's *Select GPU* page:
+The dashboard's *Select Chrome release* page lists recent stable Linux releases
+whose amd64 packages Google still serves. Run `homelab help chrome` to see the
+same choices from the command line. `CHROME_RELEASE` applies to `setup` and
+`build` and defaults to `latest`. A specific release selects the version built
+into the image. An APT upgrade inside the box can still update the running
+installation. Use a separate profile when testing an older release.
+
+The dashboard's *Select GPU* page sets `CHROME_GPU`.
 
 | `CHROME_GPU` | Passthrough | Host prerequisite |
 |---|---|---|
@@ -321,7 +329,7 @@ sharing one profile is how profiles get corrupted.
 
 ## Notes
 
-- **Chrome updates itself via APT inside the box**, not through the host package
+- **Chrome receives updates via APT inside the box**, not through the host package
   manager. Both halves have to run inside the box — a bare `&& sudo apt-get
   upgrade` would upgrade the *host* and leave Chrome untouched:
 
@@ -329,8 +337,9 @@ sharing one profile is how profiles get corrupted.
   distrobox enter chrome-box -- bash -c 'sudo apt-get update && sudo apt-get upgrade'
   ```
 
-  `homelab setup chrome` rebuilds the image from the current stable `.deb` instead,
-  and keeps your profile.
+  `homelab setup chrome` rebuilds the image with the current stable release by
+  default and keeps your profile. The dashboard compares the version recorded
+  at image build time with the versions in the release picker.
 - **"Install as app" (PWA) shortcuts need a re-export to work from the host
   menu.** Chrome writes them into the shared `~/.local/share/applications/` as
   `chrome-<app-id>-Default.desktop` with `Exec=/opt/google/chrome/google-chrome
@@ -338,7 +347,8 @@ sharing one profile is how profiles get corrupted.
   host menu does nothing. Fix it by exporting that entry through Distrobox:
 
   ```bash
-  distrobox enter chrome-box -- distrobox-export --app chrome-<app-id>-Default
+  distrobox enter chrome-box -- distrobox-export --app \
+    "$HOME/.local/share/applications/chrome-<app-id>-Default.desktop"
   ```
 
   which rewrites `Exec=` to go through `distrobox-enter`. `homelab export chrome`
