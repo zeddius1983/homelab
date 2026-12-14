@@ -72,7 +72,7 @@ Priority order within each section: highest first.
 
 ## Communication
 
-- [x] `telegram` — Telegram desktop client
+- [x] `telegram` — Telegram desktop client with a release picker and dashboard update checks
 
 ## Shell / Terminal
 
