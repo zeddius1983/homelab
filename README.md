@@ -85,6 +85,7 @@ reports from other distros are welcome.
 | [`lmstudio`](apps/lmstudio/README.md) | LM Studio desktop app (AMD or NVIDIA) |
 | [`loom`](apps/loom/README.md) | AMD Loom: compiler, runtime and `loom-serve` model server for AMD GPUs, XDNA 2 NPUs and Vulkan |
 | [`openclaw`](apps/openclaw/README.md) | Personal AI agent — a gateway daemon and its CLI, or a node paired to someone else's gateway |
+| [`plasm`](apps/plasm/README.md) | Plasm (pl.asm) — Phase-Locked ASM: bare-metal & `/dev/kfd` AMDGPU assembly LLM engine (Strix Halo `gfx1151` / RDNA4 `gfx1201`) |
 | [`project-maya`](apps/project-maya/README.md) | Local LLM inference with browser chat and compatible APIs (AMD or NVIDIA) |
 | [`strata`](apps/strata/README.md) | Strata: Qwen3.8-Flash-Next (125B MoE) on one GPU plus RAM, OpenAI/Anthropic API |
 | [`unsloth`](apps/unsloth/README.md) | LLM fine-tuning on ROCm |

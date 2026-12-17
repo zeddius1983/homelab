@@ -1,0 +1,8 @@
+Select context size
+Maximum context window (Q4_MAX_SEQ) for Strix Halo (gfx1151); ignored on gfx1201:
+setup,build
+arg|PLASM_MAX_SEQ
+64K (65536)|65536|Balanced context (~3.1 GiB KV store, default)
+16K (16384)|16384|Lightweight context (~0.8 GiB KV store)
+256K (262144)|262144|Long context (~12.4 GiB KV store)
+1M (1048576)|1048576|Maximum context (~48.6 GiB KV store, requires large GTT)
