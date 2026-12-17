@@ -23,6 +23,7 @@ Priority order within each section: highest first.
 - [x] `loom` — AMD Loom (ROCm/hrx-system): compiler, runtime and `loom-serve` inference server with a native AMD GPU (libamdf, no ROCm), XDNA 2 NPU, Vulkan and CPU backends; checksum-verified SDK wheel from GitHub releases with a release picker, and a GPU / GPU + NPU device picker
 - [x] `openclaw` — personal AI assistant CLI + gateway; routes across AI providers, persistent memory, messaging integrations (release-picker wizard; `openclaw-service [gateway|node]` runs either role as a host systemd user unit, driven by `systemctl --user` straight from the box, so one box can be the mesh's gateway or a paired node)
 - [x] `terminal-bench` — Terminal-Bench 4 evaluation suite via Harbor (`harbor`) + local-model runner (`tbench`); release picker over `harbor-framework/harbor`, bundles `podman-remote` and Docker Compose V2 so task sandboxes run on the host's rootless `podman.socket` without host Compose dependencies
+- [ ] `hyperloom` — AMD Hyperloom: autonomous agentic system for optimizing LLM workloads and inference performance on AMD GPUs/ROCm (vLLM, llama.cpp, kernels, serving configs) (https://github.com/AMD-AGI/Hyperloom)
 
 ## Development Tools
 
@@ -62,6 +63,7 @@ Priority order within each section: highest first.
 - [x] `nvidia-acs-service` — host-only boot service; clears PCIe ACS redirect for switch-local GPU P2P (renumber-proof)
 - [x] `nvidia-p2p-driver` — build/install the aikitoria GeForce-P2P-patched nvidia module (corefreq-style build container, Arch/Ubuntu)
 - [x] `memtest_vulkan` — Vulkan-compute GPU memory stress test (upstream prebuilt binary pinned to v0.5.0; GPU passthrough picker: default /dev/dri or NVIDIA CDI)
+- [ ] `vramshare` — direct VRAM sharing between mixed-generation NVIDIA GPUs and NVIDIA + AMD Radeon GPUs on Linux where CUDA P2P isn't possible (opt-in `nvidia-drm` / `amdgpu` helper module, `dma-buf`, Vulkan, and NCCL/CUDA layer for llama.cpp, vLLM, PyTorch) (https://github.com/Cinderella-Man/vramshare)
 - [ ] `btop` — modern resource monitor
 
 ## Browsers / Web
