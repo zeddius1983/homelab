@@ -22,7 +22,7 @@ if (( ! has_gguf )); then
     fi
     extra+=(--gguf "$gguf")
 fi
-exec python3 -I /opt/plasm/arch/gfx1151/tools/serve/plasm_openai.py \
+exec python3 -I /opt/plasm/bin/plasm_serve.py \
     --engine /opt/plasm/bin/qwen4_kfd_serve \
     --udata /opt/plasm/share/unicode-data.cpp \
     "${extra[@]}" \

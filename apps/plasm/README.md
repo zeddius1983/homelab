@@ -56,11 +56,11 @@ plasm "Explain in two short sentences what a GPU is."
 # Custom model directory
 PLASM_MODEL_DIR=/mnt/models plasm --model-dir /mnt/models "Hello" 256
 
-# Start OpenAI-compatible server on 127.0.0.1:18563 (gfx1151)
+# Start OpenAI-compatible server on 127.0.0.1:18563 (gfx1151, logs per-request metrics)
 plasm-server
 
-# Custom bind address / port
-plasm-server --host 0.0.0.0 --port 8080
+# Custom bind address / port with verbose request-start logging
+plasm-server --host 0.0.0.0 --port 8000 --verbose
 ```
 
 ## Notes

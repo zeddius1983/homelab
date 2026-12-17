@@ -97,6 +97,7 @@ RUN chmod -R a+rX /opt/plasm \
     && echo "${PLASM_MAX_SEQ}" > /etc/plasm-max-seq
 
 # Exported wrappers — command -pv requires them to live in /usr/bin/
+COPY --chmod=0755 plasm_serve.py /opt/plasm/bin/plasm_serve.py
 COPY --chmod=0755 plasm.sh /usr/bin/plasm
 COPY --chmod=0755 plasm-server.sh /usr/bin/plasm-server
 
