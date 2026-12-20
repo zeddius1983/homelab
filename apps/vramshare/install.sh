@@ -10,14 +10,16 @@ command_path=/usr/local/bin/vramshare
 
 case "${1:-install}" in
     uninstall)
-        if [[ -e /etc/vramshare/boot.conf || -e /usr/local/sbin/vramshare-boot ]]; then
+        if [[ -d /etc/vramshare || -e /usr/local/sbin/vramshare-boot ]]; then
             echo 'Remove the boot installation first: sudo vramshare boot uninstall --yes' >&2
             exit 1
         fi
         if [[ -L "$command_path" && $(readlink "$command_path") == "$root/"*/vramshare ]]; then
             sudo rm -- "$command_path"
         fi
-        sudo rm -rf -- "$root"
+        if [[ -e "$root" || -L "$root" ]]; then
+            sudo rm -rf -- "$root"
+        fi
         exit 0
         ;;
     install) ;;
@@ -26,6 +28,10 @@ esac
 
 if [[ $(uname -s) != Linux ]]; then
     echo 'VRAMShare requires a Linux host.' >&2
+    exit 1
+fi
+if ! command -v git >/dev/null; then
+    echo 'Git is required to install VRAMShare. Install git on the host first.' >&2
     exit 1
 fi
 if [[ -e "$command_path" || -L "$command_path" ]]; then
@@ -63,3 +69,11 @@ else
 fi
 sudo install -d -m 755 /usr/local/bin
 sudo ln -sfn -- "$checkout/vramshare" "$command_path"
+
+# Only prune managed release directories after the new launcher is in place.
+# User-created source checkouts and upstream boot artifacts live elsewhere.
+for old_checkout in "$root"/v*; do
+    [[ -d "$old_checkout" && ! -L "$old_checkout" && "$old_checkout" != "$checkout" ]] || continue
+    [[ ${old_checkout##*/} =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]] || continue
+    sudo rm -rf -- "$old_checkout"
+done

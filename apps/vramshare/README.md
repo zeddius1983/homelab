@@ -80,7 +80,8 @@ patches. The same GPU cannot simultaneously be owned by `open-iov-rs`.
 
 ## Mixed vendors and AI workloads
 
-Create a writable checkout of the packaged release for optional builds:
+Create a writable checkout of the packaged release for optional builds. Its
+Git origin is the upstream GitHub repository, so submodule URLs resolve there:
 
 ```bash
 vramshare source "$HOME/vramshare-src"
@@ -119,5 +120,6 @@ stores boot configuration in `/etc/vramshare`, module overrides in
 `/lib/modules/<kernel>/updates/vramshare`, its recovery copies in
 `/var/backups/vramshare` and its installed boot tool in `/usr/local/sbin`.
 Homelab removes its managed source under `/opt/homelab/vramshare` and the
-`/usr/local/bin/vramshare` launcher. User-created source and build directories
-are retained. Local upstream docs are available at `$(vramshare path)/docs`.
+`/usr/local/bin/vramshare` launcher. Re-running setup prunes older managed
+release checkouts after switching the launcher. User-created source and build
+directories are retained. Local upstream docs are available at `$(vramshare path)/docs`.

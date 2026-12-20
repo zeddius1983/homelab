@@ -14,7 +14,7 @@ case "${1:-help}" in
             exit 2
         fi
         mkdir -p -- "$1"
-        output=$(cd "$1" && pwd -P)
+        output=$(realpath -- "$1")
         exec "$source_dir/scripts/vramshare-boot" build "$(uname -r)" "$output"
         ;;
     boot)
@@ -41,7 +41,9 @@ case "${1:-help}" in
             echo 'Usage: vramshare source DIRECTORY' >&2
             exit 2
         fi
-        exec git -c safe.directory="$source_dir" clone --no-local -- "$source_dir" "$1"
+        upstream=$(git -c safe.directory="$source_dir" -C "$source_dir" config --get remote.origin.url)
+        git -c safe.directory="$source_dir" clone --no-local -- "$source_dir" "$1"
+        exec git -C "$1" remote set-url origin "$upstream"
         ;;
     path)
         printf '%s\n' "$source_dir"
