@@ -66,7 +66,8 @@ Priority order within each section: highest first.
   - [x] RTX 3080 on Ubuntu 26.04.1: two concurrent 4 GiB Debian guests with NVIDIA 570.144, >10,000 verified CUDA kernel launches per guest, clean scrub and teardown, native driver restoration. Native CachyOS setup/export passed.
   - [ ] Windows guests, additional GPUs, CachyOS Clang kernel compilation and kernel-upgrade tests.
 - [x] `memtest_vulkan` — Vulkan-compute GPU memory stress test (upstream prebuilt binary pinned to v0.5.0; GPU passthrough picker: default /dev/dri or NVIDIA CDI)
-- [ ] `vramshare` — direct VRAM sharing between mixed-generation NVIDIA GPUs and NVIDIA + AMD Radeon GPUs on Linux where CUDA P2P isn't possible (opt-in `nvidia-drm` / `amdgpu` helper module, `dma-buf`, Vulkan, and NCCL/CUDA layer for llama.cpp, vLLM, PyTorch) (https://github.com/Cinderella-Man/vramshare)
+- [x] `vramshare` — host-side pinned upstream tools, topology/copy diagnosis, NVIDIA DRM module build and boot lifecycle; writable source for AMD/Intel helpers and optional CUDA/NCCL layers (#118).
+- [ ] Validate VRAMShare on Linux GPU hardware and integrate its userspace libraries into Homelab AI app images.
 - [ ] `btop` — modern resource monitor
 
 ## Browsers / Web
