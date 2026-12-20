@@ -62,6 +62,8 @@ Priority order within each section: highest first.
 - [x] `nvidia-cdi-service` — host-only boot service; regenerates the CDI spec each boot to match installed GPUs
 - [x] `nvidia-acs-service` — host-only boot service; clears PCIe ACS redirect for switch-local GPU P2P (renumber-proof)
 - [x] `nvidia-p2p-driver` — build/install the aikitoria GeForce-P2P-patched nvidia module (corefreq-style build container, Arch/Ubuntu)
+- [x] `open-iov-rs` — experimental NVIDIA mediated GPUs for KVM (Arch/Ubuntu build containers, verified upstream release bundle, host lifecycle controller and explicit driver restoration)
+  - [ ] Hardware validation: dedicated GPU, concurrent Linux VM CUDA workloads, clean teardown and driver restoration, then Windows guest and kernel-upgrade tests.
 - [x] `memtest_vulkan` — Vulkan-compute GPU memory stress test (upstream prebuilt binary pinned to v0.5.0; GPU passthrough picker: default /dev/dri or NVIDIA CDI)
 - [ ] `vramshare` — direct VRAM sharing between mixed-generation NVIDIA GPUs and NVIDIA + AMD Radeon GPUs on Linux where CUDA P2P isn't possible (opt-in `nvidia-drm` / `amdgpu` helper module, `dma-buf`, Vulkan, and NCCL/CUDA layer for llama.cpp, vLLM, PyTorch) (https://github.com/Cinderella-Man/vramshare)
 - [ ] `btop` — modern resource monitor

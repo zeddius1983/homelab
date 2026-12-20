@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+# Executed on the host. The exported command passes this code as an argument
+# to bash; privileged commands never execute a script from the shared home.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+state=/var/lib/homelab/open-iov-rs
+kernel="$(uname -r)"
+installed="$state/kernels/$kernel"
+session="$state/session"
+ctl="$installed/scripts/vgpu-rs-ctl.sh"
+
+fail() { echo "ERROR: $*" >&2; exit 1; }
+loaded() { [[ -d /sys/module/vgpu_rs ]]; }
+boot_id() { cat /proc/sys/kernel/random/boot_id; }
+
+valid_bdf() { [[ "$1" =~ ^[[:xdigit:]]{4}:[[:xdigit:]]{2}:[[:xdigit:]]{2}\.[0-7]$ ]]; }
+device_path() {
+    valid_bdf "$1" || fail 'Specify a full PCI address, e.g. 0000:81:00.0.'
+    local dev="/sys/bus/pci/devices/${1,,}"
+    [[ -d "$dev" && "$(cat "$dev/vendor")" == 0x10de ]] || fail "No NVIDIA device at $1."
+    printf '%s\n' "$dev"
+}
+driver() {
+    if [[ -L "$1/driver" ]]; then basename "$(readlink -f "$1/driver")"; else echo unbound; fi
+}
+family_for_id() {
+    local id="${1#0x}" ids="$2"
+    awk -v id="$id" '$1 == id {print $2}' <<< "$ids"
+}
+check_firmware() {
+    local family="$1" file base="/lib/firmware/nvidia/$1/gsp"
+    local -a files=(gsp bootloader booter_load booter_unload)
+    case "$family" in
+        tu102|tu116|ga102|ad102) ;;
+        gb202) files=(gsp bootloader fmc) ;;
+        *) fail "Unsupported PCI ID or firmware family: $family" ;;
+    esac
+    local missing=0
+    for file in "${files[@]}"; do
+        file="$base/$file-570.144.bin"
+        if [[ ! -s "$file" && ! -s "$file.zst" && ! -s "$file.xz" ]]; then
+            echo "Missing firmware: $file (or .zst/.xz)" >&2
+            missing=1
+        fi
+    done
+    (( ! missing ))
+}
+
+preflight() {
+    [[ "$(uname -m)" == x86_64 ]] || fail 'Requires x86_64.'
+    [[ "$kernel" =~ ^[0-9]+\.[0-9]+[A-Za-z0-9._+-]*$ ]] || fail "Unexpected kernel version: $kernel"
+    local major minor rest
+    IFS=. read -r major minor rest <<< "$kernel"
+    minor="${minor%%[^0-9]*}"
+    (( major > 6 || (major == 6 && minor >= 13) )) || fail 'Linux 6.13 or newer required.'
+    [[ "$(getconf PAGESIZE)" == 4096 ]] || fail 'Requires 4 KiB host pages.'
+    [[ -d "/lib/modules/$kernel/build" ]] || fail "Install matching kernel headers for $kernel."
+}
+check_iommu() {
+    local dev="$1" group mode cmdline
+    [[ -L "$dev/iommu_group" ]] || fail 'GPU has no IOMMU group. Enable IOMMU in firmware and Linux.'
+    group="$(readlink -f "$dev/iommu_group")"
+    cmdline="$(cat /proc/cmdline)"
+    if [[ " $cmdline " =~ [[:space:]](iommu=pt|iommu\.passthrough=1|pcie_acs_override=[^[:space:]]+)[[:space:]] ]]; then
+        fail 'Remove IOMMU passthrough/ACS override boot options before using Open-IOV.'
+    fi
+    if [[ -r "$group/type" ]]; then
+        mode="$(cat "$group/type")"
+        [[ "$mode" == DMA* ]] || fail "IOMMU group is $mode; enable DMA translation."
+    fi
+    if command -v systemctl >/dev/null && systemctl is-active --quiet nvidia-acs-service.service; then
+        fail 'nvidia-acs-service is active. Disable its ACS changes and reboot before using Open-IOV.'
+    fi
+    if command -v journalctl >/dev/null &&
+       journalctl -b -u nvidia-acs-service.service --quiet --no-pager -o cat 2>/dev/null | grep -F 'ACS redirect cleared on' >/dev/null; then
+        fail 'nvidia-acs-service changed ACS during this boot. Disable it and reboot before using Open-IOV.'
+    fi
+}
+check_gpu() {
+    local dev="$1" ids="$2" family
+    family="$(family_for_id "$(cat "$dev/device")" "$ids")"
+    [[ -n "$family" ]] || fail "PCI ID $(cat "$dev/device") is absent from the selected release's discrete GPU matrix."
+    echo "GPU ${dev##*/}: $(cat "$dev/device") ($family), driver $(driver "$dev")"
+    check_firmware "$family" || fail 'Install the required versioned NVIDIA firmware on the host.'
+    check_iommu "$dev"
+}
+doctor() {
+    local ids="$1" bdf="${2:-}" dev family found=0
+    [[ $# -le 2 ]] || fail 'Usage: open-iov-rs doctor [BDF]'
+    preflight
+    echo "Kernel $kernel, matching headers present."
+    if command -v mokutil >/dev/null; then mokutil --sb-state || true; fi
+    if [[ -n "$bdf" ]]; then
+        dev="$(device_path "$bdf")"
+        check_gpu "$dev" "$ids"
+        echo 'GPU prerequisites present. Stop all workloads and prepare the dedicated GPU before load.'
+        return
+    fi
+    for dev in /sys/bus/pci/devices/*; do
+        [[ -r "$dev/vendor" && "$(cat "$dev/vendor")" == 0x10de ]] || continue
+        [[ "$(cat "$dev/class")" == 0x03* ]] || continue
+        found=1
+        family="$(family_for_id "$(cat "$dev/device")" "$ids")"
+        printf '%s PCI ID %s, driver %s, firmware family %s\n' "${dev##*/}" "$(cat "$dev/device")" "$(driver "$dev")" "${family:-unsupported}"
+    done
+    (( found )) || fail 'No NVIDIA GPU found.'
+    echo 'Run doctor BDF for detailed firmware and IOMMU checks.'
+}
+
+# All writes and the lock live in root-owned directories. Refuse inherited
+# writable/symlinked paths before creating the app's private state.
+secure_dir() {
+    local dir="$1" mode
+    if [[ ! -e "$dir" && ! -L "$dir" ]]; then mkdir -m 755 "$dir"; fi
+    [[ -d "$dir" && ! -L "$dir" && "$(stat -c %u "$dir")" == 0 ]] || fail "Unsafe directory: $dir"
+    mode="$(stat -c %a "$dir")"
+    (( (8#$mode & 022) == 0 )) || fail "Writable system directory: $dir"
+}
+lock_state() {
+    (( EUID == 0 )) || fail 'Host sudo required.'
+    umask 022
+    secure_dir /var/lib/homelab
+    secure_dir "$state"
+    secure_dir "$state/kernels"
+    [[ ! -L "$state/lock" && ( ! -e "$state/lock" || -f "$state/lock" ) ]] || fail 'Unsafe lock path.'
+    exec 9>"$state/lock"
+    flock -x 9
+}
+require_install() {
+    [[ -f "$installed/vgpu_rs.ko" && -f "$ctl" && -f "$installed/gpu-ids" ]] || fail "Run open-iov-rs install for $kernel."
+}
+session_current() { [[ -f "$session" && "$(head -n 1 "$session")" == "$(boot_id)" ]]; }
+require_session() {
+    session_current || fail 'No managed GPU session for this boot.'
+    mapfile -t record < "$session"
+    [[ "${record[1]}" == "${1,,}" ]] || fail "Managed GPU is ${record[1]}."
+    [[ "$(cat "$(device_path "$1")/device")" == "${record[2]}" ]] || fail 'GPU identity changed.'
+}
+write_session() {
+    local temp
+    temp="$(mktemp "$state/session.XXXXXXXX")"
+    printf '%s\n' "$(boot_id)" "$1" "$2" "$3" "$4" > "$temp"
+    chmod 644 "$temp"
+    mv -f "$temp" "$session"
+}
+install_module() (
+    local src="$1" target_kernel="$2" temp backup
+    preflight
+    [[ "$target_kernel" == "$kernel" ]] || fail 'Running kernel changed during compilation.'
+    loaded && fail 'Unload the existing module before installing.'
+    if session_current; then fail 'Restore the previous GPU session before installing.'; fi
+    [[ "$(modinfo -F name "$src/vgpu_rs.ko")" == vgpu_rs ]] || fail 'Invalid module.'
+    [[ "$(modinfo -F vermagic "$src/vgpu_rs.ko")" == "$kernel "* ]] || fail 'Module kernel mismatch.'
+    temp="$(mktemp -d "$state/kernels/.install.XXXXXXXX")"
+    backup="$temp/previous"
+    trap 'if [[ -d "$backup" && ! -e "$installed" ]]; then mv "$backup" "$installed"; fi; rm -rf "$temp"' EXIT
+    mkdir "$temp/new"
+    install -m 644 "$src/vgpu_rs.ko" "$src/gpu-ids" "$src/release" "$src/LICENSE" "$temp/new/"
+    mkdir "$temp/new/scripts"
+    install -m 755 "$src/scripts/vgpu-rs-ctl.sh" "$temp/new/scripts/"
+    chmod 755 "$temp/new"
+    if [[ -e "$installed" ]]; then
+        secure_dir "$installed"
+        mv "$installed" "$backup"
+    fi
+    mv "$temp/new" "$installed"
+    echo "Installed $(cat "$installed/release") for $kernel in $installed."
+    echo 'Run open-iov-rs doctor BDF before load.'
+)
+check_signature() {
+    local enforced=0
+    if [[ -r /sys/module/module/parameters/sig_enforce && "$(cat /sys/module/module/parameters/sig_enforce)" == Y ]]; then enforced=1; fi
+    if [[ -r /sys/kernel/security/lockdown ]] && grep -Eq '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown; then enforced=1; fi
+    if (( enforced )) && [[ -z "$(modinfo -F signer "$installed/vgpu_rs.ko")" ]]; then
+        fail 'Host enforces module signatures. Sign the installed module with an enrolled key before load.'
+    fi
+}
+check_idle_vfio() {
+    local dev="$1" group node
+    group="$(basename "$(readlink -f "$dev/iommu_group")")"
+    command -v fuser >/dev/null || fail 'Install psmisc (fuser) to check VFIO users.'
+    for node in "/dev/vfio/$group" "$dev"/vfio-dev/*; do
+        [[ -e "$node" ]] || continue
+        if [[ "$node" == "$dev/"* ]]; then node="/dev/vfio/devices/${node##*/}"; fi
+        if [[ -e "$node" ]] && fuser "$node"; then fail "VFIO device in use: $node"; fi
+    done
+}
+load_gpu() {
+    local bdf="${1,,}" dev previous dep
+    require_install
+    loaded && fail 'A vgpu_rs module is already loaded.'
+    session_current && fail 'Restore the previous GPU session first.'
+    dev="$(device_path "$bdf")"
+    check_gpu "$dev" "$(cat "$installed/gpu-ids")"
+    check_signature
+    [[ "$(cat "$dev/boot_vga" 2>/dev/null || echo 0)" != 1 ]] || fail 'Refusing to claim the host boot display GPU.'
+    previous="$(driver "$dev")"
+    case "$previous" in
+        unbound) ;;
+        vfio-pci) check_idle_vfio "$dev" ;;
+        *) fail "GPU is bound to $previous. Stop all users, then manually prepare the dedicated GPU as unbound or vfio-pci." ;;
+    esac
+    [[ ! -d "$dev/mdev_supported_types" ]] || fail 'GPU already exposes mediated devices.'
+    # Resolve dependencies before claiming the card. The module is deliberately
+    # installed outside the auto-load path and loaded explicitly from this build.
+    local deps
+    deps="$(modinfo -F depends "$installed/vgpu_rs.ko")"
+    IFS=, read -ra dependencies <<< "$deps"
+    for dep in "${dependencies[@]}"; do [[ -z "$dep" ]] || modprobe "$dep"; done
+    # The type1 backend is needed by legacy VFIO QEMU configurations. Its
+    # availability varies on kernels using IOMMUFD instead.
+    if modprobe -n vfio_iommu_type1 >/dev/null 2>&1; then
+        modprobe vfio_iommu_type1
+    fi
+    write_session "$bdf" "$(cat "$dev/device")" "$previous" pending
+    if [[ -w "$dev/reset" ]]; then
+        echo 1 > "$dev/reset"
+        case "$(cat "$dev/device")" in 0x2b*|0x2c*|0x2f*) sleep 4 ;; *) sleep 2 ;; esac
+    fi
+    # The upstream module releases the existing vfio-pci binding itself.
+    if ! insmod "$installed/vgpu_rs.ko" "bdf=$bdf" hazard_ack=1 boot_gsp=1; then
+        fail 'Load failed. Inspect kernel logs and reboot before retrying or rebinding.'
+    fi
+    [[ -d "$dev/mdev_supported_types" ]] || fail 'Module loaded without mdev profiles. Inspect logs and unload.'
+    write_session "$bdf" "$(cat "$dev/device")" "$previous" loaded
+    bash "$ctl" status "$bdf"
+}
+active_bdf() {
+    loaded || fail 'vgpu_rs is not loaded.'
+    local bdf
+    bdf="$(cat /sys/module/vgpu_rs/parameters/bdf)"
+    valid_bdf "$bdf" || fail 'Invalid loaded module PCI address.'
+    printf '%s\n' "${bdf,,}"
+}
+managed_active() {
+    require_install
+    local bdf
+    bdf="$(active_bdf)"
+    require_session "$bdf"
+    [[ "${record[4]}" == loaded || "${record[4]}" == pending ]] || fail 'No active managed session.'
+    printf '%s\n' "$bdf"
+}
+owned_mdev() {
+    local uuid="${1,,}" bdf="$2" real
+    [[ "$uuid" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || fail 'Invalid mdev UUID.'
+    [[ -e "/sys/bus/mdev/devices/$uuid" ]] || fail "No mediated device $uuid."
+    real="$(readlink -f "/sys/bus/mdev/devices/$uuid")"
+    [[ "$(dirname "$real")" == "$(readlink -f "/sys/bus/pci/devices/$bdf")" ]] || fail 'mdev belongs to a different physical device.'
+}
+clean_teardown() {
+    local logs="$1"
+    ! grep -Eq 'vgpu_rs: M3\.1 .*teardown FAILED' <<< "$logs" &&
+        grep -Eq 'vgpu_rs: M3\.1 (GB202 |TU10x )?teardown CLEAN \(WPR2_HI=0x00000000' <<< "$logs"
+}
+unload_gpu() {
+    local bdf="${1,,}" active path marker logs
+    active="$(managed_active)"
+    [[ "$bdf" == "$active" ]] || fail "Active GPU is $active."
+    require_session "$bdf"
+    for path in /sys/bus/mdev/devices/*; do
+        [[ -e "$path" ]] || continue
+        if [[ "$(dirname "$(readlink -f "$path")")" == "$(readlink -f "/sys/bus/pci/devices/$bdf")" ]]; then
+            fail 'Remove all vGPUs after stopping their VMs before unloading.'
+        fi
+    done
+    # Match the new log records after a known marker. If the ring wraps and
+    # the marker disappears, fail closed and require reboot before restore.
+    marker="$(dmesg | tail -n 1)"
+    [[ -n "$marker" ]] || fail 'Cannot read kernel log.'
+    rmmod vgpu_rs
+    logs="$(dmesg | awk -v marker="$marker" '$0 == marker {out=""; seen=1; next} seen {out=out $0 "\n"} END {if (!seen) exit 1; printf "%s",out}')" || fail 'Cannot verify teardown; reboot before restoring.'
+    if ! clean_teardown "$logs"; then
+        fail 'Clean GSP teardown could not be verified. Reboot before restoring the GPU.'
+    fi
+    write_session "$bdf" "${record[2]}" "${record[3]}" clean
+    echo 'Verified clean teardown. Run open-iov-rs restore BDF.'
+}
+restore_gpu() {
+    local bdf="${1,,}" dev target current
+    loaded && fail 'Unload the module first.'
+    require_session "$bdf"
+    [[ "${record[4]}" == clean ]] || fail 'Teardown was not verified. Reboot before restoring.'
+    dev="$(device_path "$bdf")"
+    target="${2:-${record[3]}}"
+    case "$target" in unbound|nvidia|nouveau|vfio-pci) ;; *) fail 'Invalid restore driver.' ;; esac
+    current="$(driver "$dev")"
+    if [[ "$current" != "$target" ]]; then
+        [[ "$current" == unbound ]] || fail "GPU is already bound to $current; resolve manually."
+        if [[ "$target" != unbound ]]; then
+            modprobe "$target"
+            if [[ "$(driver "$dev")" != "$target" ]]; then
+                # Respect an existing override, which may represent the host's
+                # persistent VFIO setup; ask the user to clear it if necessary.
+                echo "$bdf" > "/sys/bus/pci/drivers/$target/bind"
+            fi
+            [[ "$(driver "$dev")" == "$target" ]] || fail "Could not bind $target."
+        fi
+    fi
+    rm -f "$session"
+    echo "Restored $bdf to $target."
+}
+status() {
+    [[ $# -le 1 ]] || fail 'Usage: open-iov-rs status [BDF]'
+    if [[ -n "${1:-}" ]]; then device_path "$1" >/dev/null; fi
+    if [[ -r "$installed/release" ]]; then echo "Installed $(cat "$installed/release") for $kernel"; else echo "No module installed for $kernel"; fi
+    if session_current; then
+        mapfile -t record < "$session"
+        echo "Managed GPU: ${record[1]}, previous driver: ${record[3]}, state: ${record[4]}"
+    fi
+    if [[ -f "$ctl" ]]; then
+        bash "$ctl" status "$@"
+    elif loaded; then
+        echo 'vgpu_rs is loaded (external or built for a different installation).'
+    fi
+}
+main() {
+    local action="${1:-}"; shift
+    case "$action" in
+        preflight) preflight; echo "ready:$kernel"; return ;;
+        doctor) doctor "$@"; return ;;
+        status) status "$@"; return ;;
+    esac
+    lock_state
+    case "$action" in
+        install) [[ $# == 2 ]] || fail 'Invalid installation arguments.'; install_module "$@" ;;
+        load) [[ $# == 1 ]] || fail 'Usage: open-iov-rs load BDF'; load_gpu "$1" ;;
+        create)
+            [[ $# -ge 2 && $# -le 3 ]] || fail 'Usage: open-iov-rs create BDF PROFILE [UUID]'
+            [[ "${1,,}" == "$(managed_active)" ]] || fail 'BDF is not the managed GPU.'
+            bash "$ctl" create "$@"
+            ;;
+        remove)
+            [[ $# == 1 ]] || fail 'Usage: open-iov-rs remove UUID'
+            local bdf
+            bdf="$(managed_active)"
+            owned_mdev "$1" "$bdf"
+            bash "$ctl" remove "$1"
+            ;;
+        unload) [[ $# == 1 ]] || fail 'Usage: open-iov-rs unload BDF'; unload_gpu "$1" ;;
+        restore) [[ $# -ge 1 && $# -le 2 ]] || fail 'Usage: open-iov-rs restore BDF [DRIVER]'; restore_gpu "$@" ;;
+        uninstall)
+            [[ $# == 0 ]] || fail 'Usage: open-iov-rs uninstall'
+            loaded && fail 'Unload the module first.'
+            session_current && fail 'Restore the managed GPU first (or reboot after a failed teardown).'
+            rm -rf "$state/kernels"
+            rm -f "$session"
+            echo 'Removed Homelab Open-IOV modules and operator files.'
+            ;;
+        *) fail "Unknown command: $action" ;;
+    esac
+}
+if [[ "${BASH_SOURCE[0]:-}" == "$0" || "$0" == open-iov-rs ]]; then main "$@"; fi

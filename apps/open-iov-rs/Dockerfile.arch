@@ -1,0 +1,16 @@
+FROM docker.io/library/archlinux:base-devel
+
+COPY --from=distrobox-deps . /tmp/distrobox-deps/
+RUN sh /tmp/distrobox-deps/pacman.sh && rm -rf /tmp/distrobox-deps
+RUN pacman -Syu --noconfirm --needed \
+    clang lld llvm pahole curl ca-certificates kmod libelf bc flex bison xz zstd && \
+    (yes | pacman -Scc --noconfirm >/dev/null 2>&1 || true)
+
+ARG IOV_RELEASE=v0.7.0-alpha.3
+COPY image-setup /tmp/open-iov-image-setup
+RUN bash /tmp/open-iov-image-setup "$IOV_RELEASE" && \
+    install -D -m 644 /opt/open-iov-rs/release /usr/share/homelab/release
+COPY open-iov-rs open-iov-rs-build /usr/bin/
+COPY open-iov-rs-host host-bootstrap /usr/share/open-iov-rs/
+RUN chmod +x /usr/bin/open-iov-rs /usr/bin/open-iov-rs-build
+CMD ["/bin/bash"]

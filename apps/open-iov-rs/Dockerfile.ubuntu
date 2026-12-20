@@ -1,0 +1,17 @@
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+COPY --from=distrobox-deps . /tmp/distrobox-deps/
+RUN sh /tmp/distrobox-deps/apt.sh && rm -rf /tmp/distrobox-deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential curl ca-certificates kmod dwarves libelf-dev bc flex bison \
+    clang lld llvm xz-utils zstd && rm -rf /var/lib/apt/lists/*
+
+ARG IOV_RELEASE=v0.7.0-alpha.3
+COPY image-setup /tmp/open-iov-image-setup
+RUN bash /tmp/open-iov-image-setup "$IOV_RELEASE" && \
+    install -D -m 644 /opt/open-iov-rs/release /usr/share/homelab/release
+COPY open-iov-rs open-iov-rs-build /usr/bin/
+COPY open-iov-rs-host host-bootstrap /usr/share/open-iov-rs/
+RUN chmod +x /usr/bin/open-iov-rs /usr/bin/open-iov-rs-build
+CMD ["/bin/bash"]

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# == 0 ]] || { echo 'Usage: open-iov-rs install' >&2; exit 1; }
+share=/usr/share/open-iov-rs
+kernel="$(uname -r)"
+ready="$(distrobox-host-exec /bin/bash -c "$(cat "$share/open-iov-rs-host")" open-iov-rs preflight)"
+[[ "$ready" == "ready:$kernel" ]] || { echo 'Host preflight failed. Check distrobox-host-exec and host Flatpak.' >&2; exit 1; }
+kbuild="/lib/modules/$kernel/build"
+[[ -d "$kbuild" ]] || { echo "Install matching host headers: $kbuild" >&2; exit 1; }
+
+# Shared home makes the build archive visible to the host without writable
+# kernel mounts. All root-side work happens on a verified private snapshot.
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/open-iov-rs"
+work="$(mktemp -d "${XDG_DATA_HOME:-$HOME/.local/share}/open-iov-rs/build.XXXXXXXX")"
+trap 'rm -rf "$work"' EXIT
+cp -a /opt/open-iov-rs "$work/source"
+src="$work/source"
+declare -a make_args=()
+if grep -q '^CONFIG_CC_IS_CLANG=y' "$kbuild/.config"; then
+    make_args+=(LLVM=1)
+fi
+
+objtool="$kbuild/tools/objtool/objtool"
+if [[ -x "$objtool" ]]; then
+    mkdir "$work/libs"
+    missing="$(ldd "$objtool" 2>/dev/null | awk '/not found/ {print $1}')"
+    for lib in $missing; do
+        found=0
+        for directory in usr/lib/x86_64-linux-gnu lib/x86_64-linux-gnu usr/lib usr/lib64 lib lib64; do
+            if [[ -f "/run/host/$directory/$lib" ]]; then
+                cp -L "/run/host/$directory/$lib" "$work/libs/$lib"
+                found=1
+                break
+            fi
+        done
+        (( found )) || { echo "Host objtool requires missing library $lib" >&2; exit 1; }
+    done
+    export LD_LIBRARY_PATH="$work/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+make -C "$kbuild" M="$src" KCFLAGS="-I$src/include -I$src" "${make_args[@]}" -j"$(nproc)" modules
+[[ "$(modinfo -F name "$src/vgpu_rs.ko")" == vgpu_rs ]]
+[[ "$(modinfo -F vermagic "$src/vgpu_rs.ko")" == "$kernel "* ]]
+if readelf -sW "$src/vgpu_rs.ko" | grep -Ei 'vgpu_fault_test_init|fault_inject'; then
+    echo 'Refusing fault-injection module' >&2
+    exit 1
+fi
+tar -cf "$work/install.tar" -C "$src" vgpu_rs.ko scripts/vgpu-rs-ctl.sh gpu-ids release LICENSE
+digest="$(sha256sum "$work/install.tar")"
+digest="${digest%% *}"
+distrobox-host-exec sudo /bin/bash -c "$(cat "$share/host-bootstrap")" open-iov-rs "$work/install.tar" "$digest" "$kernel" "$(cat "$share/open-iov-rs-host")"

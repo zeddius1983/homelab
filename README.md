@@ -125,6 +125,7 @@ reports from other distros are welcome.
 | [`nvtop`](apps/nvtop/README.md) | GPU process monitor |
 | [`nvbandwidth`](apps/nvbandwidth/README.md) | NVIDIA GPU/NVLink bandwidth test |
 | [`nvidia-p2p-driver`](apps/nvidia-p2p-driver/README.md) | NVIDIA GeForce peer-to-peer module |
+| [`open-iov-rs`](apps/open-iov-rs/README.md) | Experimental NVIDIA vGPU for KVM guests (container-built host module) |
 | [`nvidia-cdi-service`](apps/nvidia-cdi-service/README.md) | Regenerates the NVIDIA CDI spec on the host *(host install, no container)* |
 | [`nvidia-acs-service`](apps/nvidia-acs-service/README.md) | Disables PCIe ACS for GPU peer-to-peer *(host install, no container)* |
 
