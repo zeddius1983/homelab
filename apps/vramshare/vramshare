@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_dir=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+case "${1:-help}" in
+    doctor)
+        shift
+        exec python3 "$source_dir/tools/which-setup.py" "$@"
+        ;;
+    build)
+        shift
+        if [[ $# != 1 ]]; then
+            echo 'Usage: vramshare build OUTPUT_DIRECTORY' >&2
+            exit 2
+        fi
+        mkdir -p -- "$1"
+        output=$(cd "$1" && pwd -P)
+        exec "$source_dir/scripts/vramshare-boot" build "$(uname -r)" "$output"
+        ;;
+    boot)
+        shift
+        if [[ ${1:-} == install ]]; then
+            # The upstream boot installer uses apt and Debian kernel hooks.
+            if [[ ! -d /etc/apt/apt.conf.d ]]; then
+                echo 'Boot installation requires an Ubuntu-family host. Use the temporary build/test workflow.' >&2
+                exit 1
+            fi
+            # Homelab's P2P installer writes modules directly under updates/;
+            # upstream only recognizes its own P2P guide's updates/p2p/ layout.
+            shopt -s nullglob
+            for module in /lib/modules/*/updates/nvidia{,-modeset,-drm}.ko{,.xz,.zst,.gz}; do
+                echo "Conflicting NVIDIA module override: $module. Restore the stock driver first." >&2
+                exit 1
+            done
+        fi
+        exec "$source_dir/scripts/vramshare-boot" "$@"
+        ;;
+    source)
+        shift
+        if [[ $# != 1 ]]; then
+            echo 'Usage: vramshare source DIRECTORY' >&2
+            exit 2
+        fi
+        exec git -c safe.directory="$source_dir" clone --no-local -- "$source_dir" "$1"
+        ;;
+    path)
+        printf '%s\n' "$source_dir"
+        ;;
+    help|-h|--help)
+        cat <<'HELP'
+Usage: vramshare COMMAND
+  doctor [--test]       Inspect GPU topology; optionally verify peer copies
+  build OUTPUT_DIR      Build and validate nvidia-drm for the running kernel
+  boot COMMAND          Run upstream vramshare-boot (install/check/uninstall/version)
+  source DIRECTORY      Create a writable checkout for optional helper builds
+  path                  Print the packaged upstream source directory
+HELP
+        ;;
+    *) echo "Unknown command: $1 (see vramshare help)" >&2; exit 2 ;;
+esac
