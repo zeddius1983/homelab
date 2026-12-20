@@ -112,6 +112,7 @@ would be cut short by its own resets.
 | click | open a README web link in the default browser |
 | `/` | filter within the category |
 | `⏎` / `s` | setup — the primary action: wizard, then the review screen |
+| `u` | upgrade an app with a newer release — setup wizard with saved answers and latest on the same release track |
 | `b` `c` | build · create (wizard first when the app has pages for them) |
 | `e` `r` | export · rm — run immediately |
 | `o` | open a shell in the box |
@@ -366,6 +367,21 @@ arrive as each app's check finishes.
 Answers are cached per app in `~/.cache/homelab/updates/<app>.json` for six
 hours, keyed by the installed release so a rebuild recomputes at once; failures
 are not cached. `R` rechecks everything, ignoring the cache.
+
+Press `u` on a row with an available update to open the setup wizard. Saved
+build arguments and runtime selection are restored; release/build views stay
+on the installed version track, and the newest version is selected. Explicit
+checklist choices are recorded as `PAGE.<parameter>` in the install record,
+including empty selections. Existing records without those fields use the
+normal detection/defaults. Walk through the pages and confirm the review to
+rebuild the app. If a saved runtime no longer exists, use ordinary setup to
+choose a supported replacement.
+
+`homelab outdated` reports only apps with updates, with the installed and latest
+versions. It uses the same release checker and cache without opening the
+dashboard. `homelab outdated --refresh` bypasses the cache. Failed checks are
+reported on stderr and return a nonzero exit status; known updates are still
+listed. Moving refs and images without matching install records are skipped.
 
 The footer shows `installed → latest`, `installed (latest)` or
 `installed (checking…)`.

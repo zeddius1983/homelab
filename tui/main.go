@@ -21,7 +21,7 @@ import (
 
 func main() {
 	var appsDir, homelabBin string
-	var render, asciiIcons, noMouse bool
+	var render, asciiIcons, noMouse, outdated, refresh bool
 	var renderApp, renderWizard, renderKeys string
 	var renderW, renderH int
 	flag.StringVar(&appsDir, "apps-dir", "apps", "path to the apps/ directory")
@@ -34,7 +34,16 @@ func main() {
 	flag.StringVar(&renderKeys, "render-keys", "", "comma-separated keys to press before drawing --render (e.g. \"j,enter\")")
 	flag.IntVar(&renderW, "render-width", 100, "frame width for --render")
 	flag.IntVar(&renderH, "render-height", 28, "frame height for --render")
+	flag.BoolVar(&outdated, "outdated", false, "list installed apps with newer releases and exit")
+	flag.BoolVar(&refresh, "refresh", false, "skip the app update cache")
 	flag.Parse()
+	if outdated {
+		if err := listOutdated(appsDir, refresh, os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	mouseEnabled = !noMouse
 
 	apps, err := LoadApps(appsDir)
@@ -540,6 +549,10 @@ func (m *model) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if a, ok := m.current(); ok {
 			m.info.toggleNotes(a)
 		}
+	case "u":
+		if a, ok := m.current(); ok {
+			return m, m.startUpgrade(a)
+		}
 	case "enter":
 		// Enter is the primary action: the wizard for apps that have pages, the
 		// review screen for those that do not. Opening a shell moved to "o" —
@@ -995,6 +1008,11 @@ func (m *model) keysLine() string {
 		}
 		parts = append(parts, styKey.Render(key)+styDesc.Render(" "+a.name))
 	}
+	if a, ok := m.current(); ok {
+		if u := m.updateFor(a); u != nil && u.State == updAvailable {
+			parts = append(parts, styKey.Render("u")+styDesc.Render(" upgrade"))
+		}
+	}
 	parts = append(parts, styKey.Render("o")+styDesc.Render(" shell"))
 	if m.showInfo() {
 		what := " notes"
@@ -1039,6 +1057,7 @@ func (m *model) helpView() string {
 		{"click", "open a README web link in the default browser"},
 		{"/", "filter within category"},
 		{"⏎ / s", "setup — install (removes existing box+image)"},
+		{"u", "upgrade — setup with saved choices and newest release"},
 		{"b", "build — image only"},
 		{"c", "create — box from image"},
 		{"", "these open the app's wizard, then a review screen"},

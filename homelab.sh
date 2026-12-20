@@ -51,6 +51,7 @@ Commands:
   enter  <app>     Open shell inside box
   rm     <app>     Remove distrobox (image is kept)
   list             Show status of all apps
+  outdated         List apps with newer releases (--refresh ignores cache)
   help   <app>     Show an app's parameters
 
 setup, build and create take an app's parameters as KEY=value, e.g.
@@ -74,6 +75,7 @@ shift
 
 case "$command_" in
     list)              require_runtime; cmd_list;      exit 0 ;;
+    outdated)          require_runtime; cmd_outdated "$@"; exit 0 ;;
     install)           cmd_install "$@";               exit 0 ;;
     update)            cmd_update  "$@";               exit 0 ;;
     version|--version) cmd_version;                    exit 0 ;;
