@@ -14,12 +14,13 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # On a headless server, no graphical terminal is an expected empty result.
 # A nonzero status aborts cmd_export's assignment before CLI exports run.
 mkdir "$work/empty-path"
-(
-    # shellcheck disable=SC2123 # Intentionally simulate a server without executables.
-    PATH="$work/empty-path"
+if ! env PATH="$work/empty-path" "$BASH" -euo pipefail -c '
+    source "$1/lib/helpers.sh"
     term="$(pick_terminal)"
-    [[ -z "$term" ]] || fail 'headless terminal detection returned a terminal'
-)
+    [[ -z "$term" ]]
+' _ "$SCRIPT_DIR"; then
+    fail 'headless terminal detection did not return a successful empty result'
+fi
 
 distrobox() {
     echo 'pacman: conflicting files in container initialization' >&2
