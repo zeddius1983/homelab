@@ -14,7 +14,7 @@ gpu_ids() {
         }
         /^### / && family ~ /^tu/ { family = ($0 ~ /TU11[67]/ ? "tu116" : "tu102") }
         family != "" {
-            line=$0
+            line=tolower($0)
             while (match(line, /10de:[0-9a-f][0-9a-f][0-9a-f][0-9a-f]/)) {
                 print substr(line,RSTART+5,4), family
                 line=substr(line,RSTART+RLENGTH)
@@ -45,6 +45,7 @@ main() (
     grep -Fx "PACKAGE_VERSION=\"$version\"" dkms.conf
     test -f Kbuild
     test -f scripts/vgpu-rs-ctl.sh
+    test -f LICENSE
     readelf -h vgpu_rs_rust.o_shipped | grep -F 'Advanced Micro Devices X86-64'
     # Upstream's tag-specific supported GPU matrix supplies the exact PCI IDs;
     # consume only the discrete admitted sections, including inline ID lists.

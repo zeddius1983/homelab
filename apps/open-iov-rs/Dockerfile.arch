@@ -9,7 +9,8 @@ RUN pacman -Syu --noconfirm --needed \
 ARG IOV_RELEASE=v0.7.0-alpha.3
 COPY image-setup /tmp/open-iov-image-setup
 RUN bash /tmp/open-iov-image-setup "$IOV_RELEASE" && \
-    install -D -m 644 /opt/open-iov-rs/release /usr/share/homelab/release
+    install -D -m 644 /opt/open-iov-rs/release /usr/share/homelab/release && \
+    rm -f /tmp/open-iov-image-setup
 COPY open-iov-rs open-iov-rs-build /usr/bin/
 COPY open-iov-rs-host host-bootstrap /usr/share/open-iov-rs/
 RUN chmod +x /usr/bin/open-iov-rs /usr/bin/open-iov-rs-build

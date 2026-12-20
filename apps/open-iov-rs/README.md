@@ -160,6 +160,8 @@ Windows guests, additional GPU models and kernel-upgrade validation remain open.
   Open-IOV requires translated IOMMU operation. The controller rejects active
   ACS service, IOMMU passthrough and ACS override kernel options. Disable the
   service and restore normal ACS behavior with a reboot before testing.
+  An unprivileged `doctor` may have limited access to the journal. Privileged
+  `load` checks the ACS service history again.
 - Combined operation with `gpu-unlock` is untested.
 
 ## Persistence and removal

@@ -18,6 +18,7 @@ test_ids() {
 `10de:1f82`, `10de:1f83` (GTX 1650)
 ## 3. Admitted / Experimental — Ampere Family
 | 10de:2204 | RTX 3090 |
+| 10DE:220A | Mixed-case PCI ID |
 ## 4. Admitted / Experimental — Ada Lovelace Family
 | 10de:2684 | RTX 4090 |
 ## 5. Admitted / Experimental — Blackwell Family
@@ -29,6 +30,7 @@ MATRIX
     [[ "$(family_for_id 0x1ed3 "$ids")" == tu102 ]]
     [[ "$(family_for_id 0x1f82 "$ids")" == tu116 ]]
     [[ "$(family_for_id 0x2204 "$ids")" == ga102 ]]
+    [[ "$(family_for_id 0x220a "$ids")" == ga102 ]]
     [[ "$(family_for_id 0x2684 "$ids")" == ad102 ]]
     [[ "$(family_for_id 0x2b85 "$ids")" == gb202 ]]
     [[ -z "$(family_for_id 0x2e12 "$ids")" ]]
@@ -58,6 +60,22 @@ done
 if clean_teardown 'vgpu_rs: M3.1 teardown CLEAN (WPR2_HI=0x00000001)'; then exit 1; fi
 if clean_teardown ''; then exit 1; fi
 if clean_teardown $'vgpu_rs: M3.1 teardown CLEAN (WPR2_HI=0x00000000)\nvgpu_rs: M3.1 GB202 teardown FAILED'; then exit 1; fi
+
+# Preserve literal ACPI paths and escaped strings in dmesg markers. The
+# newest marker wins, and an overwritten marker must fail closed.
+marker='[ 123.000000] ACPI: \_SB.PCI0 path\x20 tab\t backslash\\'
+clean='vgpu_rs: M3.1 teardown CLEAN (WPR2_HI=0x00000000)'
+logs="$(printf '%s\n' "$marker" 'vgpu_rs: M3.1 teardown FAILED' "$marker" "$clean" |
+    logs_after_marker "$marker")"
+[[ "$logs" == "$clean" ]]
+clean_teardown "$logs"
+if printf '%s\n' "$clean" | logs_after_marker "$marker"; then exit 1; fi
+
+if (journalctl() { echo 'ACS redirect cleared on 0000:01:00.0'; }; check_acs_journal); then exit 1; fi
+journal_warning="$(journalctl() { return 1; }; check_acs_journal 2>&1)"
+[[ "$journal_warning" == *'unable to read the ACS service journal'* ]]
+if missing_command="$(main 2>&1)"; then exit 1; fi
+[[ "$missing_command" == *'Missing host controller command.'* ]]
 
 # Exercise restoration with isolated state and a fake device, without touching
 # real PCI sysfs or the module loader.

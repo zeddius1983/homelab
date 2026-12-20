@@ -57,6 +57,20 @@ preflight() {
     [[ "$(getconf PAGESIZE)" == 4096 ]] || fail 'Requires 4 KiB host pages.'
     [[ -d "/lib/modules/$kernel/build" ]] || fail "Install matching kernel headers for $kernel."
 }
+check_acs_journal() {
+    local journal
+    if ! command -v journalctl >/dev/null ||
+       ! journal="$(journalctl -b -u nvidia-acs-service.service --quiet --no-pager -o cat 2>/dev/null)"; then
+        echo 'Warning: unable to read the ACS service journal for this boot.' >&2
+        return
+    fi
+    if grep -F 'ACS redirect cleared on' >/dev/null <<< "$journal"; then
+        fail 'nvidia-acs-service changed ACS during this boot. Disable it and reboot before using Open-IOV.'
+    fi
+    if (( EUID != 0 )); then
+        echo 'Note: journal visibility may be restricted; privileged load checks the ACS history again.' >&2
+    fi
+}
 check_iommu() {
     local dev="$1" group mode cmdline
     [[ -L "$dev/iommu_group" ]] || fail 'GPU has no IOMMU group. Enable IOMMU in firmware and Linux.'
@@ -72,10 +86,7 @@ check_iommu() {
     if command -v systemctl >/dev/null && systemctl is-active --quiet nvidia-acs-service.service; then
         fail 'nvidia-acs-service is active. Disable its ACS changes and reboot before using Open-IOV.'
     fi
-    if command -v journalctl >/dev/null &&
-       journalctl -b -u nvidia-acs-service.service --quiet --no-pager -o cat 2>/dev/null | grep -F 'ACS redirect cleared on' >/dev/null; then
-        fail 'nvidia-acs-service changed ACS during this boot. Disable it and reboot before using Open-IOV.'
-    fi
+    check_acs_journal
 }
 check_gpu() {
     local dev="$1" ids="$2" family
@@ -215,6 +226,7 @@ load_gpu() {
     # Resolve dependencies before claiming the card. The module is deliberately
     # installed outside the auto-load path and loaded explicitly from this build.
     local deps
+    local -a dependencies
     deps="$(modinfo -F depends "$installed/vgpu_rs.ko")"
     IFS=, read -ra dependencies <<< "$deps"
     for dep in "${dependencies[@]}"; do [[ -z "$dep" ]] || modprobe "$dep"; done
@@ -263,6 +275,14 @@ clean_teardown() {
     ! grep -Eq 'vgpu_rs: M3\.1 .*teardown FAILED' <<< "$logs" &&
         grep -Eq 'vgpu_rs: M3\.1 (GB202 |TU10x )?teardown CLEAN \(WPR2_HI=0x00000000' <<< "$logs"
 }
+logs_after_marker() {
+    # awk -v interprets backslash escapes; kernel log lines must match literally.
+    HL_IOV_DMESG_MARKER="$1" awk '
+        $0 == ENVIRON["HL_IOV_DMESG_MARKER"] {out=""; seen=1; next}
+        seen {out=out $0 "\n"}
+        END {if (!seen) exit 1; printf "%s",out}
+    '
+}
 unload_gpu() {
     local bdf="${1,,}" active path marker logs
     active="$(managed_active)"
@@ -279,7 +299,7 @@ unload_gpu() {
     marker="$(dmesg | tail -n 1)"
     [[ -n "$marker" ]] || fail 'Cannot read kernel log.'
     rmmod vgpu_rs
-    logs="$(dmesg | awk -v marker="$marker" '$0 == marker {out=""; seen=1; next} seen {out=out $0 "\n"} END {if (!seen) exit 1; printf "%s",out}')" || fail 'Cannot verify teardown; reboot before restoring.'
+    logs="$(dmesg | logs_after_marker "$marker")" || fail 'Cannot verify teardown; reboot before restoring.'
     if ! clean_teardown "$logs"; then
         fail 'Clean GSP teardown could not be verified. Reboot before restoring the GPU.'
     fi
@@ -325,7 +345,9 @@ status() {
     fi
 }
 main() {
-    local action="${1:-}"; shift
+    [[ $# -gt 0 ]] || fail 'Missing host controller command.'
+    local action="$1"
+    shift
     case "$action" in
         preflight) preflight; echo "ready:$kernel"; return ;;
         doctor) doctor "$@"; return ;;
