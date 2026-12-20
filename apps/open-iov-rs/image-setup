@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The release matrix has different section numbers across alpha tags.
+gpu_ids() {
+    awk '
+        /^## / {
+            family=""
+            if ($0 ~ /Admitted.*Turing/) family="tu102"
+            if ($0 ~ /Admitted.*Ampere/) family="ga102"
+            if ($0 ~ /Admitted.*Ada Lovelace/) family="ad102"
+            if ($0 ~ /Admitted.*Blackwell/) family="gb202"
+            next
+        }
+        /^### / && family ~ /^tu/ { family = ($0 ~ /TU11[67]/ ? "tu116" : "tu102") }
+        family != "" {
+            line=tolower($0)
+            while (match(line, /10de:[0-9a-f][0-9a-f][0-9a-f][0-9a-f]/)) {
+                print substr(line,RSTART+5,4), family
+                line=substr(line,RSTART+RLENGTH)
+            }
+        }
+    ' | sort -u
+}
+
+main() (
+    tag="$1"
+    [[ "$(uname -m)" == x86_64 ]] || { echo 'Open-IOV Homelab packaging requires x86_64.' >&2; exit 1; }
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo "Invalid release: $tag" >&2; exit 1; }
+    version="${tag#v}"
+    asset="vgpu_rs-$version-x86_64-dkms.tar.gz"
+    base="https://github.com/luke/open-iov-rs/releases/download/$tag"
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    cd "$work"
+    curl -fLsS --retry 3 "$base/$asset" -o "$asset"
+    curl -fLsS --retry 3 "$base/SHA256SUMS" -o SHA256SUMS
+    # Require exactly the selected asset's checksum. --ignore-missing alone can
+    # succeed when the requested file does not appear in the manifest.
+    awk -v asset="$asset" '$2 == asset || $2 == "*" asset {print; count++} END {if (count != 1) exit 1}' SHA256SUMS > selected.sha256
+    sha256sum --check selected.sha256
+    mkdir -p /opt/open-iov-rs
+    tar -xzf "$asset" --strip-components=1 -C /opt/open-iov-rs
+    cd /opt/open-iov-rs
+    grep -Fx "PACKAGE_VERSION=\"$version\"" dkms.conf
+    test -f Kbuild
+    test -f scripts/vgpu-rs-ctl.sh
+    test -f LICENSE
+    readelf -h vgpu_rs_rust.o_shipped | grep -F 'Advanced Micro Devices X86-64'
+    # Upstream's tag-specific supported GPU matrix supplies the exact PCI IDs;
+    # consume only the discrete admitted sections, including inline ID lists.
+    curl -fLsS --retry 3 "https://raw.githubusercontent.com/luke/open-iov-rs/$tag/docs/SUPPORTED_GPUS.md" -o SUPPORTED_GPUS.md
+    gpu_ids < SUPPORTED_GPUS.md > gpu-ids
+    test -s gpu-ids
+    printf '%s\n' "$tag" > release
+)
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

@@ -25,6 +25,7 @@ jobs:
             apps/gpu-unlock/image-setup apps/gpu-unlock/boot/initramfs-* \
             apps/gpu-unlock/common.sh apps/gpu-unlock/host-bootstrap \
             apps/gpu-unlock/boot/dracut/*.sh \
+            apps/open-iov-rs/image-setup apps/open-iov-rs/open-iov-rs apps/open-iov-rs/open-iov-rs-{build,host} apps/open-iov-rs/host-bootstrap \
             apps/strata/strata-config-migrate apps/strata/test-config-migrate.sh
 
   go:
@@ -66,6 +67,7 @@ jobs:
           bash ./scripts/test-exports.sh
           sudo bash ./scripts/test-gpu-unlock.sh
           bash ./scripts/test-gpu-unlock-transfer.sh
+          bash ./scripts/test-open-iov-rs.sh
           python3 ./scripts/test-gpu-unlock-benchmark.py
           ./apps/strata/test-config-migrate.sh
 

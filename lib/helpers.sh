@@ -185,6 +185,8 @@ pick_terminal() {
     for t in ghostty kitty alacritty gnome-terminal xfce4-terminal mate-terminal konsole xterm; do
         command -v "$t" &>/dev/null && echo "$t" && return
     done
+    # Headless hosts intentionally have no graphical terminal.
+    return 0
 }
 
 terminal_exec_prefix() {

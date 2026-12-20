@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+share=/usr/share/open-iov-rs
+
+usage() {
+    cat <<'HELP'
+Usage: open-iov-rs COMMAND
+  doctor [BDF]                   Check host prerequisites and GPU support
+  install                        Build/install for the running kernel
+  status [BDF]                   Show host module and mediated devices
+  load BDF [--allow-boot-vga]     Claim an unbound or idle vfio-pci GPU
+  create BDF 1g|2g|4g|8g [UUID]   Create a vGPU
+  remove UUID                    Remove a vGPU after stopping its VM
+  unload BDF                     Unload after removing all vGPUs
+  restore BDF [nvidia|nouveau|vfio-pci]
+                                 Restore binding after verified teardown
+  uninstall                      Remove this app's installed host artifacts
+HELP
+}
+
+action="${1:-help}"
+if [[ $# -gt 0 ]]; then shift; fi
+case "$action" in
+    doctor|status|load|create|remove|unload|restore|uninstall)
+        # Some host-spawn failures return success with no output.
+        ready="$(distrobox-host-exec /bin/bash -c 'printf "%s\n" ready')"
+        [[ "$ready" == ready ]] || { echo 'Host is unreachable. Check distrobox-host-exec and host Flatpak.' >&2; exit 1; }
+        ;;
+esac
+case "$action" in
+    help|-h|--help) usage ;;
+    install) exec /usr/bin/open-iov-rs-build "$@" ;;
+    doctor)
+        distrobox-host-exec /bin/bash -c "$(cat "$share/open-iov-rs-host")" open-iov-rs "$action" "$(cat /opt/open-iov-rs/gpu-ids)" "$@"
+        ;;
+    status)
+        distrobox-host-exec /bin/bash -c "$(cat "$share/open-iov-rs-host")" open-iov-rs "$action" "$@"
+        ;;
+    load|create|remove|unload|restore|uninstall)
+        distrobox-host-exec sudo /bin/bash -c "$(cat "$share/open-iov-rs-host")" open-iov-rs "$action" "$@"
+        ;;
+    *) usage >&2; exit 1 ;;
+esac

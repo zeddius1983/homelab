@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+(( EUID == 0 ))
+archive="$1"
+digest="$2"
+kernel="$3"
+controller="$4"
+[[ "$digest" =~ ^[[:xdigit:]]{64}$ ]]
+snapshot="$(mktemp -d /var/tmp/homelab-open-iov-rs.XXXXXXXX)"
+trap 'rm -rf "$snapshot"' EXIT
+cp -P -- "$archive" "$snapshot/bundle.tar"
+[[ -f "$snapshot/bundle.tar" && ! -L "$snapshot/bundle.tar" ]]
+chmod 600 "$snapshot/bundle.tar"
+actual="$(sha256sum "$snapshot/bundle.tar")"
+[[ "${actual%% *}" == "$digest" ]] || { echo 'Installation archive changed before sudo.' >&2; exit 1; }
+mkdir "$snapshot/tree"
+tar -xf "$snapshot/bundle.tar" -C "$snapshot/tree" --no-same-owner --no-same-permissions
+[[ -z "$(find "$snapshot/tree" ! -type f ! -type d -print -quit)" ]]
+/bin/bash -c "$controller" open-iov-rs install "$snapshot/tree" "$kernel"
