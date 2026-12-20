@@ -18,6 +18,14 @@ src="$work/source"
 declare -a make_args=()
 if grep -q '^CONFIG_CC_IS_CLANG=y' "$kbuild/.config"; then
     make_args+=(LLVM=1)
+else
+    gcc_version="$(sed -n 's/^CONFIG_GCC_VERSION=//p' "$kbuild/.config")"
+    if [[ "$gcc_version" =~ ^[0-9]+$ ]]; then
+        gcc_major=$((gcc_version / 10000))
+        if command -v "gcc-$gcc_major" >/dev/null; then
+            make_args+=(CC="gcc-$gcc_major")
+        fi
+    fi
 fi
 
 objtool="$kbuild/tools/objtool/objtool"

@@ -1,10 +1,10 @@
-FROM docker.io/library/ubuntu:24.04
+FROM docker.io/library/ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 COPY --from=distrobox-deps . /tmp/distrobox-deps/
 RUN sh /tmp/distrobox-deps/apt.sh && rm -rf /tmp/distrobox-deps
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential curl ca-certificates kmod dwarves libelf-dev bc flex bison \
+    build-essential gcc-13 gcc-14 gcc-15 curl ca-certificates kmod dwarves libelf-dev bc flex bison \
     clang lld llvm xz-utils zstd && rm -rf /var/lib/apt/lists/*
 
 ARG IOV_RELEASE=v0.7.0-alpha.3

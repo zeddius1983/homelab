@@ -8,7 +8,7 @@ Usage: open-iov-rs COMMAND
   doctor [BDF]                   Check host prerequisites and GPU support
   install                        Build/install for the running kernel
   status [BDF]                   Show host module and mediated devices
-  load BDF                       Claim an unbound or idle vfio-pci GPU
+  load BDF [--allow-boot-vga]     Claim an unbound or idle vfio-pci GPU
   create BDF 1g|2g|4g|8g [UUID]   Create a vGPU
   remove UUID                    Remove a vGPU after stopping its VM
   unload BDF                     Unload after removing all vGPUs

@@ -48,6 +48,8 @@ MATRIX
 }
 
 test_ids
+declare -F load_gpu >/dev/null
+declare -F unload_gpu >/dev/null
 valid_bdf 0000:81:00.0
 if valid_bdf '../../etc/passwd'; then exit 1; fi
 for chip in '' 'GB202 ' 'TU10x '; do
@@ -65,6 +67,14 @@ state="$work"
 session="$state/session"
 mkdir "$work/device"
 echo 0x2204 > "$work/device/device"
+echo 1 > "$work/device/boot_vga"
+systemctl() { return 0; }
+if (check_boot_vga "$work/device" ""); then exit 1; fi
+if (check_boot_vga "$work/device" --allow-boot-vga); then exit 1; fi
+systemctl() { return 1; }
+check_boot_vga "$work/device" --allow-boot-vga
+echo 0 > "$work/device/boot_vga"
+check_boot_vga "$work/device" ""
 boot_id() { echo test-boot; }
 device_path() { echo "$work/device"; }
 loaded() { return 1; }

@@ -186,15 +186,25 @@ check_idle_vfio() {
         if [[ -e "$node" ]] && fuser "$node"; then fail "VFIO device in use: $node"; fi
     done
 }
+check_boot_vga() {
+    local dev="$1" allow_boot_vga="$2"
+    if [[ "$(cat "$dev/boot_vga" 2>/dev/null || echo 0)" == 1 ]]; then
+        [[ "$allow_boot_vga" == --allow-boot-vga ]] || fail 'Boot VGA requires --allow-boot-vga on a prepared headless host.'
+        if command -v systemctl >/dev/null && systemctl is-active --quiet display-manager.service; then
+            fail 'Stop the display manager before claiming the boot VGA device.'
+        fi
+        echo 'Boot VGA takeover explicitly requested on a headless host; the physical console may become unavailable.'
+    fi
+}
 load_gpu() {
-    local bdf="${1,,}" dev previous dep
+    local bdf="${1,,}" allow_boot_vga="${2:-}" dev previous dep
     require_install
     loaded && fail 'A vgpu_rs module is already loaded.'
     session_current && fail 'Restore the previous GPU session first.'
     dev="$(device_path "$bdf")"
     check_gpu "$dev" "$(cat "$installed/gpu-ids")"
     check_signature
-    [[ "$(cat "$dev/boot_vga" 2>/dev/null || echo 0)" != 1 ]] || fail 'Refusing to claim the host boot display GPU.'
+    check_boot_vga "$dev" "$allow_boot_vga"
     previous="$(driver "$dev")"
     case "$previous" in
         unbound) ;;
@@ -324,7 +334,11 @@ main() {
     lock_state
     case "$action" in
         install) [[ $# == 2 ]] || fail 'Invalid installation arguments.'; install_module "$@" ;;
-        load) [[ $# == 1 ]] || fail 'Usage: open-iov-rs load BDF'; load_gpu "$1" ;;
+        load)
+            [[ $# == 1 || ( $# == 2 && "$2" == --allow-boot-vga ) ]] ||
+                fail 'Usage: open-iov-rs load BDF [--allow-boot-vga]'
+            load_gpu "$@"
+            ;;
         create)
             [[ $# -ge 2 && $# -le 3 ]] || fail 'Usage: open-iov-rs create BDF PROFILE [UUID]'
             [[ "${1,,}" == "$(managed_active)" ]] || fail 'BDF is not the managed GPU.'

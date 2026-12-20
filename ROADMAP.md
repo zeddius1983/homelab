@@ -63,7 +63,8 @@ Priority order within each section: highest first.
 - [x] `nvidia-acs-service` — host-only boot service; clears PCIe ACS redirect for switch-local GPU P2P (renumber-proof)
 - [x] `nvidia-p2p-driver` — build/install the aikitoria GeForce-P2P-patched nvidia module (corefreq-style build container, Arch/Ubuntu)
 - [x] `open-iov-rs` — experimental NVIDIA mediated GPUs for KVM (Arch/Ubuntu build containers, verified upstream release bundle, host lifecycle controller and explicit driver restoration)
-  - [ ] Hardware validation: dedicated GPU, concurrent Linux VM CUDA workloads, clean teardown and driver restoration, then Windows guest and kernel-upgrade tests.
+  - [x] RTX 3080 on Ubuntu 26.04.1: two concurrent 4 GiB Debian guests with NVIDIA 570.144, >10,000 verified CUDA kernel launches per guest, clean scrub and teardown, native driver restoration. Native CachyOS setup/export passed.
+  - [ ] Windows guests, additional GPUs, CachyOS Clang kernel compilation and kernel-upgrade tests.
 - [x] `memtest_vulkan` — Vulkan-compute GPU memory stress test (upstream prebuilt binary pinned to v0.5.0; GPU passthrough picker: default /dev/dri or NVIDIA CDI)
 - [ ] `vramshare` — direct VRAM sharing between mixed-generation NVIDIA GPUs and NVIDIA + AMD Radeon GPUs on Linux where CUDA P2P isn't possible (opt-in `nvidia-drm` / `amdgpu` helper module, `dma-buf`, Vulkan, and NCCL/CUDA layer for llama.cpp, vLLM, PyTorch) (https://github.com/Cinderella-Man/vramshare)
 - [ ] `btop` — modern resource monitor
@@ -85,6 +86,7 @@ Priority order within each section: highest first.
 ## Tooling / Infrastructure
 
 - [x] **Report export failures accurately** — initialize Distroboxes with visible diagnostics and fail setup on initialization, missing-command or export errors instead of reporting success.
+  - Headless servers without a graphical terminal now correctly export CLI commands using the existing desktop fallback.
 
 - [x] **Releases and distribution** — installable without cloning: a GitHub Release per CalVer tag (`vYYYY.MM.N`), an `install.sh` that unpacks it into `~/.local/share/homelab/versions/<ver>/` behind a `current` symlink, and `homelab update [--version <tag>] [--check]` to move between versions (a rollback to a version still on disk is a symlink flip, no download). Release assets carry no version in their names so `/releases/latest/download/` and a pinned tag are the same URL shape and nothing needs the rate-limited API; the version travels as the tree's `VERSION` file, which also marks a release install. CI covers shellcheck, the Go dashboard, an `apps/` contract linter (`scripts/lint-apps.sh`, a ratchet over the AGENTS.md rules) and an end-to-end install/upgrade/rollback smoke test. Docs: [`docs/releasing.md`](docs/releasing.md).
   - Done (Oct 2026): the linter's grandfather lists are both empty. Every app has a `README.md` (`LEGACY_NO_README`) and a fully-qualified `FROM` (`LEGACY_UNQUALIFIED_FROM`), so `scripts/lint-apps.sh --strict` passes. The empty lists stay in the script as the place to grandfather a rule added later.

@@ -1,7 +1,7 @@
 # open-iov-rs
 
 <p>
-  <img alt="Ubuntu: untested" src="https://img.shields.io/badge/-untested-lightgrey?logo=ubuntu&logoColor=E95420">
+  <img alt="Ubuntu: tested" src="https://img.shields.io/badge/-tested-brightgreen?logo=ubuntu&logoColor=E95420">
   <img alt="Linux Mint: untested" src="https://img.shields.io/badge/-untested-lightgrey?logo=linuxmint&logoColor=87CF3E">
   <img alt="CachyOS: untested" src="https://img.shields.io/badge/-untested-lightgrey?logo=cachyos&logoColor=00C2A0">
 </p>
@@ -20,8 +20,10 @@ boundary. See the [upstream verification scope](https://github.com/luke/open-iov
 
 - x86_64 Linux 6.13+ with 4 KiB pages, matching kernel headers, KVM, VFIO/mdev
   support, and translated IOMMU operation. The Ubuntu/Mint and Arch/CachyOS
-  images contain the corresponding GCC/Clang build tools. Older stock kernels
-  on Ubuntu/Mint may require a newer supported kernel.
+  images contain the corresponding GCC/Clang build tools. The Ubuntu 26.04 image
+  carries GCC 13, 14 and 15 and the build selects the kernel's GCC major when
+  available. Older stock kernels on Ubuntu/Mint may require a newer supported
+  kernel.
 - A dedicated discrete NVIDIA GPU. Upstream 0.7.0-alpha.3 reports successful
   runs on RTX 2080 SUPER Max-Q, RTX 3090 and RTX 5090; its
   [GPU matrix](https://github.com/luke/open-iov-rs/blob/v0.7.0-alpha.3/docs/SUPPORTED_GPUS.md)
@@ -40,8 +42,10 @@ DGX Spark/GB10 requires a separate ARM64 unified-memory integration and is
 outside this app's initial scope.
 
 The x86_64 module has been compile-verified against Ubuntu HWE
-`7.0.0-44-generic` and Arch `7.3.9-arch1-1` kernel headers. Physical GPU
-activation and VM validation are pending, so all distro badges remain untested.
+`7.0.0-44-generic`, Ubuntu `7.0.0-48-generic` and Arch `7.3.9-arch1-1` kernel
+headers. The full setup and GPU lifecycle were tested on Ubuntu 26.04.1 with
+an RTX 3080. Native CachyOS image build, box creation and CLI export passed.
+CachyOS kernel compilation and Linux Mint runtime validation remain pending.
 
 ## Setup
 
@@ -69,14 +73,22 @@ image version and host-installed version are reported separately.
 Enable IOMMU translation and arrange the dedicated GPU as unbound or bound to
 idle `vfio-pci` before using the controller. Stop every host workload or VM
 using that GPU. GPU takeover disables ordinary host CUDA/display access on
-that device. The controller rejects the boot display and live NVIDIA/Nouveau
-bindings. Prepare the device manually using your host's VFIO configuration.
+that device. The controller rejects live NVIDIA/Nouveau bindings. Prepare the
+device manually using your host's VFIO configuration. The boot VGA device requires explicit
+headless operation: stop the display manager and all GPU consumers, prepare the
+device, then pass `--allow-boot-vga`. This can remove access to the physical
+console. Maintain SSH or out-of-band access. On the tested headless host,
+we also released the firmware framebuffer console and unbound its
+`simple-framebuffer` platform driver before detaching the NVIDIA PCI driver.
+Identify the actual device and console on your host before doing this.
 
 ```bash
 lspci -Dnn | grep -i NVIDIA
 BDF=0000:81:00.0
 open-iov-rs doctor "$BDF"
 open-iov-rs load "$BDF"
+# Prepared headless boot VGA alternative:
+# open-iov-rs load "$BDF" --allow-boot-vga
 open-iov-rs status "$BDF"
 open-iov-rs create "$BDF" 4g
 open-iov-rs create "$BDF" 4g
@@ -93,7 +105,11 @@ guest using an existing VM configuration, for example:
 Use the upstream-tested NVIDIA guest driver version (Linux `570.144`, Windows
 `572.83` for the tested RTX 3090/5090). Guest display output requires a separate
 display device. Available profiles depend on the GPU and remaining VRAM;
-use `status` to see capacity.
+use `status` to see capacity. The guest kernel must also be compatible with
+the pinned driver. Debian 6.1.0-59 backports a four-argument
+`pci_resize_resource` API, which breaks compilation of NVIDIA 570.144. The
+disposable test guests used Debian 6.1.0-33-cloud-amd64 with the original
+three-argument API and the unmodified open NVIDIA kernel module.
 
 Stop the VMs first, then release their slices and unload:
 
@@ -110,7 +126,29 @@ The controller records the initial binding and GPU identity for the current
 boot. Restore requires a verified clean GSP teardown. Failed loads or uncertain
 teardown require a reboot before another claim or restore. If an existing
 driver override prevents binding, resolve that host VFIO configuration manually.
-No forced unload or automatic reboot is performed.
+No forced unload or automatic reboot is performed. Once restored, the entire
+physical GPU can be used by a VM via ordinary managed VFIO PCI passthrough.
+The full-device and mediated-device modes are mutually exclusive.
+
+## Hardware validation
+
+On 20 December 2026, Homelab completed the following test on a headless
+Ubuntu 26.04.1 host, kernel `7.0.0-48-generic`, with a 10 GiB RTX 3080
+(`10de:2206`) and Open-IOV `v0.7.0-alpha.3`.
+
+| Check | Result |
+|---|---|
+| GSP-RM boot and physical VRAM initialization | 9,926 MiB usable, BAR1 self-test passed |
+| Two `pci-4g` mdevs | Distinct contiguous 4 GiB slices |
+| Two concurrent Debian 12 KVM guests | Each reported RTX 3080, 4,096 MiB, NVIDIA 570.144 |
+| Concurrent CUDA 10-second test | 10,153 and 10,141 verified PTX kernel launches with result readback |
+| Live mdev unload guard | Refused while either slice existed |
+| Guest shutdown and VRAM scrub | Both VFIO closes clean; both 4 GiB slices scrubbed in about 4.2 s each |
+| GSP teardown and native driver restore | WPR2 clear, NVIDIA 620.73.04 reports full 10,240 MiB |
+
+No matching IOMMU faults, vGPU failures or quarantine messages were observed
+during these checks. This is a functional test on one GPU with trusted guests.
+Windows guests, additional GPU models and kernel-upgrade validation remain open.
 
 ## Interaction with other Homelab apps
 
