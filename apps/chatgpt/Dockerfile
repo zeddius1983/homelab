@@ -25,14 +25,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
-# OpenAI ships the .deb at a stable "latest" URL; installing it through apt
-# resolves its dependencies, and its postinst adds the signed OpenAI APT repo
-# (/etc/apt/sources.list.d/chatgpt.sources), so `sudo apt upgrade` inside the
-# box updates the app between rebuilds. Both amd64 and arm64 are published.
-RUN arch="$(dpkg --print-architecture)" \
-    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/chatgpt.deb \
-        "https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_${arch}.deb" \
+# Refresh the download on each homelab build because the latest URL is mutable.
+# Installing the .deb through APT resolves its dependencies and adds OpenAI's
+# signed repository through the package's postinst.
+ARG CACHE_BUST=0
+ARG CHATGPT_RELEASE=latest
+RUN echo "==> Installing ChatGPT ${CHATGPT_RELEASE} (cache-bust: ${CACHE_BUST})" \
+    && arch="$(dpkg --print-architecture)" \
+    && if [ "$CHATGPT_RELEASE" = latest ]; then \
+         package_path="latest/chatgpt_${arch}.deb"; \
+       else \
+         printf '%s\n' "$CHATGPT_RELEASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { \
+           echo 'Invalid CHATGPT_RELEASE: use latest or a three-part ChatGPT version' >&2; exit 1; \
+         }; \
+         package_path="pool/main/c/chatgpt/chatgpt_${CHATGPT_RELEASE}_${arch}.deb"; \
+       fi \
+    && curl --proto '=https' --tlsv1.2 -fSL --retry 3 -o /tmp/chatgpt.deb \
+        "https://persistent.oaistatic.com/codex-app-prod/linux/deb/${package_path}" \
     && apt-get update \
     && apt-get install -y --no-install-recommends /tmp/chatgpt.deb \
+    && version="$(dpkg-query -W -f='${Version}' chatgpt)" \
+    && if [ "$CHATGPT_RELEASE" != latest ] && [ "$version" != "$CHATGPT_RELEASE" ]; then \
+           echo "Requested ChatGPT ${CHATGPT_RELEASE}, but installed ${version}" >&2; exit 1; \
+       fi \
+    && mkdir -p /usr/share/homelab \
+    && printf '%s\n' "$version" > /usr/share/homelab/release \
     && rm -f /tmp/chatgpt.deb \
     && rm -rf /var/lib/apt/lists/*
