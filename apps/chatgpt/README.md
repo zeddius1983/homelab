@@ -17,8 +17,16 @@ account to use chats, projects, local files and Codex.
 homelab setup chatgpt
 ```
 
-No wizard and no `create_flags`. The image picks the `amd64` or `arm64` package to
-match the host.
+The dashboard offers **latest** and exact versions listed in OpenAI's stable
+APT index for your architecture (`amd64` or `arm64`). The index may list only
+one version. To select a version from the command line, run `homelab help chatgpt`
+and pass the desired version as `CHATGPT_RELEASE`, for example:
+
+```bash
+homelab setup chatgpt CHATGPT_RELEASE=26.1218.51550
+```
+
+You can also specify an older version while OpenAI still hosts its `.deb`.
 
 ## What you get
 
@@ -44,7 +52,8 @@ distrobox enter chatgpt-box -- sudo apt install --only-upgrade chatgpt
 ```
 
 `homelab setup chatgpt` also works: it rebuilds the image from the current `latest`
-package.
+package. `CHATGPT_RELEASE` selects the version at build time. An APT upgrade inside
+the box can still replace it, and the dashboard tracks the image's build-time version.
 
 ## Storage
 

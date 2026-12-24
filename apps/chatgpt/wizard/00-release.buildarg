@@ -1,0 +1,5 @@
+Select ChatGPT release
+Latest uses OpenAI's current download. Versioned choices come from its stable APT index.
+setup,build
+arg|CHATGPT_RELEASE
+items-cmd|printf '%s\n' latest; case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 0 ;; esac; curl -fsSL --max-time 5 "https://persistent.oaistatic.com/codex-app-prod/linux/deb/dists/stable/main/binary-${arch}/Packages" | sed -nE '/^Package: chatgpt$/,/^$/s/^Version: ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -Vru
