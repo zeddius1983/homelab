@@ -146,6 +146,8 @@ homelab setup <app>    # install, or reinstall from scratch
 homelab help <app>     # the app's setup parameters (GPU, release, tools...)
 homelab setup comfyui COMFY_GPU=nvidia COMFY_REF=v0.39.0   # answer them up front
 homelab list           # what is built, what is running
+homelab outdated       # app releases with available updates
+homelab outdated --refresh # recheck upstream releases
 homelab enter <app>    # shell inside the app's container
 homelab rm <app>       # remove the container and its shortcuts (the built image is kept)
 
@@ -158,7 +160,7 @@ There is also `homelab build`, `homelab create` and `homelab export` when you wa
 
 ## Good to know
 
-- **Rerunning `homelab setup <app>` is how you update or reconfigure it.** It removes the old image and box first, so it is a rebuild, not a repair. Answers you gave the wizard last time are asked again — that is how you switch a GPU backend or move to a newer release.
+- **Rerunning `homelab setup <app>` is how you update or reconfigure it.** It removes the old image and box first, so it is a rebuild, not a repair. Setup opens the wizard with its normal defaults. For an app with an available update, select it in the dashboard and press `u` to open setup with saved GPU and optional integration selections and the newest release on its existing track. Review the choices before confirming.
 - **Your home directory is shared with every container.** Config and data written to `~/` are still there after a rebuild, and are visible to the host. Anything inside the container's own filesystem is not.
 - **App windows may not appear in the menu until you log out and back in**, the first time.
 - **Setup stops if container initialization or command export fails.** After fixing the reported problem, `homelab export <app>` retries the exports.

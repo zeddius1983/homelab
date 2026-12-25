@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,11 +32,13 @@ const (
 // items-cmd — so it is the only one that can be empty, slow, or fail.
 type wizPage struct {
 	Page
-	items   []Item
-	checked []bool
-	radio   int
-	loading bool
-	loadErr error
+	items       []Item
+	checked     []bool
+	radio       int
+	loading     bool
+	loadErr     error
+	preferred   string // saved answer for an upgrade, applied when versions arrive
+	upgradeFrom string // installed release for the page being upgraded
 }
 
 func (p wizPage) multi() bool { return p.Type == "packages" || p.Type == "mcp" }
@@ -194,8 +197,8 @@ func (m *model) resolveWizardItems() {
 		if !p.loading {
 			continue
 		}
-		p.items, p.loadErr = buildArgItems(ctx, p.Page)
-		p.loading = false
+		items, err := buildArgItems(ctx, p.Page)
+		m.wiz.setItems(i, items, err)
 	}
 }
 
@@ -454,6 +457,111 @@ func (m *model) startWizard(act action, a App) tea.Cmd {
 	return cmd
 }
 
+// startUpgrade opens the normal setup wizard with the installed answers and
+// the newest release from the same track. It still requires review and confirmation.
+func (m *model) startUpgrade(a App) tea.Cmd {
+	u := m.updateFor(a)
+	if a.Record == nil || u == nil || u.State != updAvailable || u.Installed != a.Record.Release || u.Page == "" {
+		m.status, m.statusErr = "no confirmed app update available (R to recheck)", true
+		return nil
+	}
+	home, _ := os.UserHomeDir()
+	w, cmd := newWizardSession(a, "setup", home)
+	if w == nil || !w.prefillUpgrade(*a.Record, *u) {
+		m.status, m.statusErr = "saved upgrade choices no longer match the wizard; use setup", true
+		return nil
+	}
+	m.wiz = w
+	return cmd
+}
+
+func (w *wizardSession) prefillUpgrade(r InstallRecord, u appUpdate) bool {
+	args := map[string]string{}
+	for _, arg := range strings.Fields(r.Args) {
+		if key, value, ok := strings.Cut(arg, "="); ok {
+			args[key] = value
+		}
+	}
+	foundRelease := false
+	var releaseArg string
+	for _, p := range w.pages {
+		if p.Name == u.Page && p.Type == "buildarg" {
+			releaseArg = p.ArgName
+			break
+		}
+	}
+	if releaseArg == "" {
+		return false
+	}
+	for step, indexes := range w.steps {
+		for alt, i := range indexes {
+			p := &w.pages[i]
+			switch p.Type {
+			case "runtime":
+				value := r.Variant
+				if value == "" {
+					value = args[p.ArgName]
+				}
+				if value != "" {
+					found := false
+					for j, it := range p.items {
+						if it.Payload == value {
+							p.radio, found = j, true
+							break
+						}
+					}
+					if !found {
+						return false
+					}
+				}
+			case "packages", "mcp":
+				if selected, ok := r.Checklists[p.ParamName()]; ok {
+					for j, it := range p.items {
+						p.checked[j] = slices.Contains(selected, it.Name)
+					}
+				}
+			case "buildarg":
+				if p.Name == u.Page {
+					p.preferred, p.upgradeFrom = u.Latest, r.Release
+					w.alt[step], foundRelease = alt, true
+				} else if p.ArgName != releaseArg {
+					p.preferred = args[p.ArgName]
+				}
+			}
+		}
+	}
+	w.focus()
+	return foundRelease
+}
+
+// setItems preserves an explicit upgrade answer even if the fetched list has
+// scrolled past it or the network is unavailable. The review shows the pin.
+func (w *wizardSession) setItems(index int, items []Item, err error) {
+	p := &w.pages[index]
+	p.loading, p.loadErr, p.items, p.radio = false, err, items, 0
+	if p.upgradeFrom != "" && err == nil {
+		if u, _ := track(p.upgradeFrom, []pageItems{{Page: p.Page, Items: items}}); u.State == updAvailable {
+			p.preferred = u.Latest
+		}
+	}
+	if p.preferred != "" {
+		found := false
+		for i, it := range p.items {
+			if it.Name == p.preferred {
+				p.radio, found = i, true
+				break
+			}
+		}
+		if !found {
+			p.radio = len(p.items)
+			p.items = append(p.items, Item{Name: p.preferred, Desc: "saved upgrade selection"})
+		}
+	}
+	if index == w.pageIndex() {
+		w.focus()
+	}
+}
+
 // wizardUpdate owns every message while a session is open.
 func (m *model) wizardUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 	w := m.wiz
@@ -468,16 +576,7 @@ func (m *model) wizardUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.session != w.id || msg.page < 0 || msg.page >= len(w.pages) {
 			return m, nil
 		}
-		p := &w.pages[msg.page]
-		p.loading = false
-		p.loadErr = msg.err
-		p.items = msg.items
-		// The source lists the preferred value first — the newest release, or
-		// whatever items-cmd printed at the top; it is the default.
-		p.radio = 0
-		if msg.page == w.pageIndex() {
-			w.notesTop = 0
-		}
+		w.setItems(msg.page, msg.items, msg.err)
 		return m, nil
 
 	case tea.KeyPressMsg:

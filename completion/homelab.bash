@@ -15,7 +15,7 @@ _homelab_complete() {
     script_dir="$(dirname "$script_path")"
     apps_dir="${script_dir}/apps"
 
-    commands="install update version build-tui setup build create export enter rm list help"
+    commands="install update version build-tui setup build create export enter rm list outdated help"
 
     case "$COMP_CWORD" in
         1)
@@ -26,6 +26,7 @@ _homelab_complete() {
             case "$prev" in
                 install)   COMPREPLY=($(compgen -W "--dev --no-modify-rc" -- "$cur")); return ;;
                 update)    COMPREPLY=($(compgen -W "--version --check" -- "$cur")); return ;;
+                outdated) COMPREPLY=($(compgen -W "--refresh" -- "$cur")); return ;;
                 list|version|build-tui) return ;;
             esac
             local app_dir

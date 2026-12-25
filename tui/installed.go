@@ -21,11 +21,12 @@ import (
 
 // InstallRecord is one apps' $XDG_STATE_HOME/homelab/installed/<app>.
 type InstallRecord struct {
-	Release string // as the picker writes it: "v1.4.0", "0.166.0", "master"
-	Args    string // the build args it was built with, "K=v K=v"
-	Variant string // the .runtime selection
-	ImageID string // full ID, without "sha256:"
-	BuiltAt time.Time
+	Release    string // as the picker writes it: "v1.4.0", "0.166.0", "master"
+	Args       string // the build args it was built with, "K=v K=v"
+	Variant    string // the .runtime selection
+	ImageID    string // full ID, without "sha256:"
+	BuiltAt    time.Time
+	Checklists map[string][]string // parameter name -> explicitly selected items
 }
 
 func stateSubdir(project, sub string) string {
@@ -65,7 +66,7 @@ func loadInstallRecordFrom(dir, app, imageID string) *InstallRecord {
 		return nil
 	}
 	defer f.Close()
-	var r InstallRecord
+	r := InstallRecord{Checklists: map[string][]string{}}
 	s := bufio.NewScanner(f)
 	for s.Scan() {
 		k, v, ok := strings.Cut(s.Text(), "=")
@@ -83,6 +84,10 @@ func loadInstallRecordFrom(dir, app, imageID string) *InstallRecord {
 			r.ImageID = strings.TrimPrefix(v, "sha256:")
 		case "BUILT_AT":
 			r.BuiltAt, _ = time.Parse(time.RFC3339, v)
+		default:
+			if key, ok := strings.CutPrefix(k, "PAGE."); ok {
+				r.Checklists[key] = strings.Fields(v)
+			}
 		}
 	}
 	imageID = strings.TrimPrefix(imageID, "sha256:")
@@ -268,6 +273,7 @@ type appUpdate struct {
 	State     updateState   `json:"state"`
 	Installed string        `json:"installed"`
 	Latest    string        `json:"latest,omitempty"`
+	Page      string        `json:"page,omitempty"`  // release page for this version track
 	Newer     []releaseItem `json:"newer,omitempty"` // newest first
 	// Current is the installed release's own entry, for its notes when there
 	// is nothing newer to show.
@@ -365,6 +371,7 @@ func track(installed string, pages []pageItems) (appUpdate, int) {
 		sort.SliceStable(cands, func(i, j int) bool { return compareVersions(cands[i].v, cands[j].v) > 0 })
 
 		u.State = updCurrent
+		u.Page = p.Page.Name
 		u.Latest = cands[0].it.Name
 		for _, c := range cands {
 			switch cmp := compareVersions(c.v, iv); {

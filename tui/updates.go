@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"sync"
+	"text/tabwriter"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -61,6 +64,9 @@ func readAppUpdateCache(app, release string) (appUpdate, bool) {
 	var c appUpdateCache
 	if json.Unmarshal(b, &c) != nil || c.Release != release || time.Since(c.CheckedAt) > appUpdateEvery {
 		return appUpdate{}, false
+	}
+	if c.Update.State == updAvailable && c.Update.Page == "" {
+		return appUpdate{}, false // older caches lack the upgrade wizard track
 	}
 	return c.Update, true
 }
@@ -205,4 +211,56 @@ func versionItems(ctx context.Context, p Page) ([]Item, error) {
 		return nil, fmt.Errorf("%s: no versions listed", p.ArgName)
 	}
 	return items, nil
+}
+
+// listOutdated uses the dashboard's installed-image validation, release tracks
+// and cache without starting an interactive terminal or checking box state.
+func listOutdated(appsDir string, force bool, stdout, stderr io.Writer) error {
+	images, err := installedImages()
+	if err != nil {
+		return fmt.Errorf("could not list container images: %w", err)
+	}
+	apps, err := loadApps(appsDir, images, nil)
+	if err != nil {
+		return err
+	}
+	return reportOutdated(apps, force, stdout, stderr)
+}
+
+func reportOutdated(apps []App, force bool, stdout, stderr io.Writer) error {
+	results := make([]appUpdate, len(apps))
+	var wg sync.WaitGroup
+	for i, a := range apps {
+		if !checkable(a) {
+			continue
+		}
+		wg.Go(func() { results[i] = resolveAppUpdate(a, force) })
+	}
+	wg.Wait()
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	count, failed := 0, 0
+	for i, u := range results {
+		if u.Err != "" {
+			fmt.Fprintf(stderr, "%s: %s\n", apps[i].Name, u.Err)
+			failed++
+		}
+		if u.State != updAvailable {
+			continue
+		}
+		if count == 0 {
+			fmt.Fprintln(w, "APP\tINSTALLED\tLATEST")
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n", apps[i].Name, u.Installed, u.Latest)
+		count++
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if failed > 0 {
+		return fmt.Errorf("could not check updates for %d app(s)", failed)
+	}
+	if count == 0 {
+		fmt.Fprintln(stdout, "No app updates available.")
+	}
+	return nil
 }

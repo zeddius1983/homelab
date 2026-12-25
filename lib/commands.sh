@@ -49,7 +49,7 @@ app_has_release_picker() {
 }
 
 record_install() {
-    local app="$1" image dir release="" image_id args="" tok
+    local app="$1" image dir release="" image_id args="" tok tmp page pagename param
     image="$(image_name "$app")"
     dir="$(install_record_dir)"
     image_id="$($RUNTIME image inspect --format '{{.Id}}' "$image" 2>/dev/null)" || return 0
@@ -62,13 +62,28 @@ record_install() {
         [[ "$tok" == --build-arg ]] || args+="${args:+ }$tok"
     done < <(wizard_build_args "$app")
     mkdir -p "$dir" || return 0
+    tmp="$(mktemp "$dir/$app.XXXXXX")" || return 0
     {
         printf 'RELEASE=%s\n' "$release"
         printf 'ARGS=%s\n' "$args"
         printf 'VARIANT=%s\n' "$(wizard_create_variant "$app")"
         printf 'IMAGE_ID=%s\n' "$image_id"
         printf 'BUILT_AT=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    } > "$dir/$app.tmp" && mv "$dir/$app.tmp" "$dir/$app"
+        # Save explicitly answered checklists, including an empty selection.
+        for page in "$APPS_DIR/$app/wizard"/[0-9][0-9]-*.{packages,mcp}; do
+            [[ -f "$page" ]] || continue
+            pagename="${page##*/}"; pagename="${pagename%.*}"
+            param="$(_wizard_page_param "$page")"
+            [[ -n "$param" ]] || continue
+            if [[ -n "${_WIZARD_SELECTIONS[$pagename]+set}" ]]; then
+                printf 'PAGE.%s=%s\n' "$param" "${_WIZARD_SELECTIONS[$pagename]}"
+            elif [[ -f "$dir/$app" ]]; then
+                # Build-only runs and omitted CLI parameters leave host
+                # integrations alone, so retain their last explicit answer.
+                awk -F= -v key="PAGE.$param" '$1 == key { print; exit }' "$dir/$app"
+            fi
+        done
+    } > "$tmp" && mv "$tmp" "$dir/$app" || { rm -f "$tmp"; return 0; }
     rm -f "$(legacy_install_record_dir)/$app"
     [[ -n "$release" ]] && echo "==> Installed '$app' release ${release}"
     return 0
@@ -361,6 +376,22 @@ cmd_setup_finish() {
     return 0
 }
 
+cmd_outdated() {
+    local -a args=(--apps-dir "$APPS_DIR" --outdated)
+    case "${1:-}" in
+        --refresh) args+=(--refresh); shift ;;
+        "") ;;
+        *) echo "Usage: homelab outdated [--refresh]" >&2; return 2 ;;
+    esac
+    [[ $# -eq 0 ]] || { echo "Usage: homelab outdated [--refresh]" >&2; return 2; }
+    tui_bin_is_current || cmd_build_tui >&2
+    if ! tui_bin_is_current; then
+        echo "Error: the app update checker could not be built." >&2
+        return 1
+    fi
+    "$TUI_BIN" "${args[@]}"
+}
+
 # ── Dashboard binary ─────────────────────────────────────────────────────────
 # homelab-tui (see tui/) is Go, and most hosts have no Go toolchain. It is built
 # through a ladder so it never becomes a hard dependency: an existing binary is
@@ -418,7 +449,8 @@ tui_build_with_container() {
 }
 
 # Build the dashboard binary. Never fatal: install and update must not fail
-# over it, and the command-line interface works without it.
+# over it, and ordinary app commands work without it. Only the dashboard and
+# outdated use the Go binary.
 cmd_build_tui() {
     [[ -d "$TUI_DIR" ]] || return 0
 

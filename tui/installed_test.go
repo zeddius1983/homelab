@@ -178,13 +178,16 @@ func TestLoadInstallRecord(t *testing.T) {
 	if err := os.MkdirAll(rec, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := "RELEASE=v1.2.0\nARGS=PI_RELEASE=v1.2.0\nVARIANT=\nIMAGE_ID=c6752e26b706503a97a9\nBUILT_AT=2026-10-31T20:28:04Z\n"
+	body := "RELEASE=v1.2.0\nARGS=PI_RELEASE=v1.2.0\nVARIANT=\nIMAGE_ID=c6752e26b706503a97a9\nBUILT_AT=2026-10-31T20:28:04Z\nPAGE.STATUSLINE=tmux-statusline statusline\nPAGE.MCP=\n"
 	if err := os.WriteFile(filepath.Join(rec, "pi"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r := loadInstallRecord("pi", "c6752e26b706")
 	if r == nil || r.Release != "v1.2.0" || r.Args != "PI_RELEASE=v1.2.0" || r.BuiltAt.IsZero() {
 		t.Fatalf("got %+v", r)
+	}
+	if selected, ok := r.Checklists["MCP"]; !ok || len(selected) != 0 || len(r.Checklists["STATUSLINE"]) != 2 {
+		t.Fatalf("checklists not preserved: %+v", r.Checklists)
 	}
 	if loadInstallRecord("pi", "sha256:c6752e26b706") == nil {
 		t.Error("a sha256: prefix should not matter")

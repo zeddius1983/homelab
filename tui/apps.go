@@ -136,13 +136,15 @@ func Categories(apps []App) []string {
 
 // LoadApps discovers apps and annotates them with image/box state.
 func LoadApps(appsDir string) ([]App, error) {
+	images, _ := installedImages()
+	return loadApps(appsDir, images, distroboxNames())
+}
+
+func loadApps(appsDir string, images map[string]string, boxes map[string]boxState) ([]App, error) {
 	entries, err := os.ReadDir(appsDir)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", appsDir, err)
 	}
-
-	images := podmanImages()
-	boxes := distroboxNames()
 
 	var apps []App
 	for _, e := range entries {
@@ -192,7 +194,7 @@ func readTrimmed(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// podmanImages maps each local image ref to its short image ID. A failure here is not
+// installedImages maps each local image ref to its short image ID. A failure here is not
 // fatal: status degrades to "not built" rather than blocking the menu, which
 // keeps the binary usable when the runtime is unreachable (e.g. when it is run
 // from inside a container during development).
@@ -200,7 +202,7 @@ func readTrimmed(path string) string {
 // Both runtimes are tried, in the order homelab.sh picks them: a host with only
 // Docker installed builds fine through the backend, and querying podman alone
 // would report every one of its images as not built.
-func podmanImages() map[string]string {
+func installedImages() (map[string]string, error) {
 	out := map[string]string{}
 	var b []byte
 	var err error
@@ -211,7 +213,7 @@ func podmanImages() map[string]string {
 		}
 	}
 	if err != nil {
-		return out
+		return out, err
 	}
 	s := bufio.NewScanner(strings.NewReader(string(b)))
 	for s.Scan() {
@@ -224,7 +226,7 @@ func podmanImages() map[string]string {
 		// lookup matches either way.
 		out[strings.TrimPrefix(ref, "localhost/")] = id
 	}
-	return out
+	return out, s.Err()
 }
 
 // distroboxNames returns the state of every distrobox container.
