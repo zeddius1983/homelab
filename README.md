@@ -122,6 +122,7 @@ reports from other distros are welcome.
 | [`gpu-unlock`](apps/gpu-unlock/README.md) | Container-built NVIDIA tensor unlock, `gpu_unlock` on/off control and bundled PyTorch benchmarks |
 | [`gputaskman`](apps/gputaskman/README.md) | GPU task manager: per-process VRAM, engine load and LLM breakdown, run on the host |
 | [`memtest_vulkan`](apps/memtest_vulkan/README.md) | GPU memory stress test (Vulkan) |
+| [`nv-uefi-unlocker`](apps/nv-uefi-unlocker/README.md) | Prepare NVIDIA tensor unlock files for UEFI boot on the host |
 | [`nvtop`](apps/nvtop/README.md) | GPU process monitor |
 | [`nvbandwidth`](apps/nvbandwidth/README.md) | NVIDIA GPU/NVLink bandwidth test |
 | [`nvidia-p2p-driver`](apps/nvidia-p2p-driver/README.md) | NVIDIA GeForce peer-to-peer module |

@@ -56,6 +56,7 @@ Priority order within each section: highest first.
 - [x] `gpu-unlock` — Zagitta's NVIDIA tensor throughput unlock (Arch/Ubuntu build containers, exported `gpu_unlock` install/on/off/status, bundled CUDA PyTorch benchmark with saved before/after comparisons; validated on CachyOS/Limine with an RTX 3080 across on/off reboots: ~1.7× FP16/BF16/TF32 GEMM, 1.52× llama.cpp BF16 prefill, 1.50× ComfyUI SDXL; Ubuntu/Mint pending)
   - Review fixes: root-owned firmware/license installation, verified privileged snapshots, persisted initramfs backend with explicit selection on ambiguous hosts, independent removal, temporary-build cleanup and actionable objtool dependency errors.
   - CachyOS/Limine: ignore compatibility-only update-initramfs wrappers, detect active Limine generator hooks, regenerate through the Limine entrypoint, and preflight before compilation/sudo.
+- [x] `nv-uefi-unlocker` — user-local Linux tool for preparing NVIDIA UEFI boot files with a verified release picker. Hardware validation pending.
 - [x] `gputaskman` — GPU task manager (release picker; the box carries the release and runs it on the host, where the per-process data is readable; `homelab rm` deletes the host copy)
 - [x] `nvtop` — GPU process monitor (NVIDIA / AMD), Fedora package + GPU picker (default passthrough / NVIDIA CDI)
 - [x] `nvbandwidth` — NVIDIA GPU memory-bandwidth / NVLink benchmark (CUDA build container + CDI passthrough)
@@ -66,7 +67,7 @@ Priority order within each section: highest first.
   - [x] RTX 3080 on Ubuntu 26.04.1: two concurrent 4 GiB Debian guests with NVIDIA 570.144, >10,000 verified CUDA kernel launches per guest, clean scrub and teardown, native driver restoration. Native CachyOS setup/export passed.
   - [ ] Windows guests, additional GPUs, CachyOS Clang kernel compilation and kernel-upgrade tests.
 - [x] `memtest_vulkan` — Vulkan-compute GPU memory stress test (upstream prebuilt binary pinned to v0.5.0; GPU passthrough picker: default /dev/dri or NVIDIA CDI)
-- [x] `vramshare` — host-side pinned upstream tools, topology/copy diagnosis, NVIDIA DRM module build and boot lifecycle; writable source for AMD/Intel helpers and optional CUDA/NCCL layers (#118).
+- [x] `vramshare` — host-side release picker with pinned upstream commits, topology/copy diagnosis, NVIDIA DRM module build and boot lifecycle; writable source for AMD/Intel helpers and optional CUDA/NCCL layers (#118).
 - [ ] Validate VRAMShare on Linux GPU hardware and integrate its userspace libraries into Homelab AI app images.
 - [ ] `btop` — modern resource monitor
 

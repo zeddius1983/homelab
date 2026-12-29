@@ -21,8 +21,20 @@ vramshare doctor
 vramshare boot version
 ```
 
-This host-only app packages the pinned upstream release `v2026.12.20.2` and
-its original boot installer. Setup requires Git and sudo and installs the tools
+The dashboard shows release notes and defaults to `v2026.12.20.3`. Each
+offered tag is checked against its pinned commit. To select a previous release
+from the command line, run:
+
+```bash
+homelab help vramshare
+homelab setup vramshare VRAMSHARE_RELEASE=v2026.12.20.2
+```
+
+Switching replaces the host tools and prunes the previous packaged checkout.
+To update an existing boot installation, follow the persistent boot instructions
+below after switching tools.
+
+Setup requires Git and sudo. It installs the tools and upstream boot installer
 without changing the running driver, BIOS, bootloader or initramfs. The doctor
 requires Python 3, pciutils and the installed NVIDIA driver. It identifies
 NVIDIA pairs and recommends the appropriate route. AMD and Intel pairing
@@ -32,7 +44,7 @@ Upstream's main setup target is Ubuntu 26.04, with NVIDIA driver branches
 580, 590, 595, 615 and 620. Install matching NVIDIA kernel sources (closed
 or open as appropriate), running kernel headers, a matching compiler, make,
 patch, binutils, kmod and zstd on the host. Vulkan copy tests require a C++
-compiler and Vulkan development headers. Consult the [upstream guide](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.2/docs/guide.md)
+compiler and Vulkan development headers. Consult the [upstream guide](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.3/docs/guide.md)
 for BIOS, IOMMU passthrough, BAR sizing, driver and Secure Boot prerequisites.
 Tool installation and removal have been tested in an Ubuntu 26.04 container.
 GPU module compilation and runtime validation remain pending.
@@ -59,7 +71,7 @@ installation. A reboot returns to the stock driver after the temporary test.
 
 ## Persistent boot install (Ubuntu-family)
 
-Follow the [boot installation prerequisites](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.2/docs/boot-install.md),
+Follow the [boot installation prerequisites](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.3/docs/boot-install.md),
 including removing NVIDIA from the early initramfs if necessary and arranging
 module signing if Secure Boot is enforced. Then:
 
@@ -95,10 +107,10 @@ make -C tools/intel
 Use the respective upstream guide for loading, checking and unloading these
 kernel helpers, and for each workload's required libraries:
 
-- [AMD Radeon](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.2/docs/amd.md)
-- [Intel Arc](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.2/docs/arc.md)
-- [NCCL fork](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.2/docs/nccl.md) for llama.cpp, PyTorch and vLLM
-- [CUDA layer](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.2/docs/cuda-layer.md) for programs using stock NCCL
+- [AMD Radeon](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.3/docs/amd.md)
+- [Intel Arc](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.3/docs/arc.md)
+- [NCCL fork](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.3/docs/nccl.md) for llama.cpp, PyTorch and vLLM
+- [CUDA layer](https://github.com/Cinderella-Man/vramshare/blob/v2026.12.20.3/docs/cuda-layer.md) for programs using stock NCCL
 
 Initialize the relevant upstream Git submodule when building the NCCL fork or
 patched llama.cpp. For example, `git submodule update --init tools/nccl-vramshare`.

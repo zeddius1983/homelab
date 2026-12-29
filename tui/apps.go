@@ -174,7 +174,9 @@ func LoadApps(appsDir string) ([]App, error) {
 		} else if id, ok := images[app.LegacyImageName()]; ok {
 			app.ImageID, app.ImageRef, app.HasImage = id, app.LegacyImageName(), true
 		}
-		if app.HasImage {
+		if app.HostOnly && app.HasWizard {
+			app.Record = hostInstallRecord(app.Name)
+		} else if app.HasImage {
 			app.Record = loadInstallRecord(app.Name, app.ImageID)
 		}
 		app.HasBox, app.BoxRunning = boxes[app.BoxName()].exists, boxes[app.BoxName()].running

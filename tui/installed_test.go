@@ -226,3 +226,39 @@ func TestLoadInstallRecordLegacyFallback(t *testing.T) {
 		t.Fatalf("homelab record did not take precedence: got %+v", r)
 	}
 }
+
+func TestHostInstallRecordFollowsLauncher(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	const name = "nv-uefi-unlocker"
+	link := filepath.Join(bin, name)
+	for _, tag := range []string{"v2.2.1", "v2.3.0-rc6"} {
+		dir := filepath.Join(home, tag)
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "release"), []byte(tag+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		exe := filepath.Join(dir, name)
+		if err := os.WriteFile(exe, nil, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(exe, link); err != nil {
+			t.Fatal(err)
+		}
+		if r := hostInstallRecord(name); r == nil || r.Release != tag {
+			t.Fatalf("expected %s, got %+v", tag, r)
+		}
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if hostInstallRecord(name) != nil {
+		t.Fatal("removed launcher still reports an installed release")
+	}
+}

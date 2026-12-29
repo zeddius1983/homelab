@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo 'Usage: nv-uefi-unlocker install MOUNTPOINT [family]'
+    echo '       nv-uefi-unlocker prepare [family]'
+    echo 'Install to an empty mounted FAT32 data partition or prepare a local folder.'
+    echo 'Families: localhost (auto-detect), 16, 20, 30, 40, all (RTX 20/30/40).'
+}
+
+check_target() {
+    local device type first
+    case "$target" in
+        /|/boot|/boot/*|/efi|/efi/*) echo "Refusing system boot path $target" >&2; exit 1 ;;
+    esac
+    device=$(findmnt -rn -M "$target" -t vfat -o SOURCE) || {
+        echo "Expected a mounted FAT32 volume at $target" >&2
+        exit 1
+    }
+    type=$(lsblk -dnro PARTTYPE "$device")
+    case "${type,,}" in
+        ebd0a0a2-b9e5-4433-87c0-68b6b72699c7|0xb|0x0b|0xc|0x0c) ;;
+        *) echo "Use a FAT32 data partition. Refusing $device (partition type $type)." >&2; exit 1 ;;
+    esac
+    first=$(find "$target" -mindepth 1 -maxdepth 1 -print -quit) || exit 1
+    if [[ ! -w "$target" || -n "$first" ]]; then
+        echo "Choose an empty, writable FAT32 data partition: $target" >&2
+        exit 1
+    fi
+    echo "$device"
+}
+
+selected=""
+case "${1:-}" in
+    -h|--help|'') usage; exit 0 ;;
+    prepare) shift ;;
+    install)
+        [[ $# -ge 2 && "$2" == /* ]] || { usage >&2; exit 2; }
+        target=$(realpath -e -- "$2")
+        selected=$(check_target)
+        shift 2 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+family=${1-localhost}
+if [[ $# -gt 1 || ! "$family" =~ ^(localhost|16|20|30|40|all)$ ]]; then
+    usage >&2
+    exit 2
+fi
+
+bundle=$(dirname "$(readlink -f "$0")")
+output=$(mktemp -d "$PWD/nv-uefi-boot.XXXXXX")
+bash "$bundle/make-usbroot.sh" --family "$family" --out "$output" \
+    --work "${XDG_CACHE_HOME:-$HOME/.cache}/nv-uefi-unlocker" \
+    --assets "$bundle/assets-x86_64-linux" --boot-efi "$bundle/EFI/BOOT/BOOTX64.EFI" \
+    --no-install-prompt --no-marker-prompt --auto-run off
+echo "Prepared UEFI boot files in $output"
+
+if [[ -n ${selected:-} ]]; then
+    # Hold the mount as our working directory and recheck after the downloads.
+    cd "$target"
+    current=$(check_target)
+    [[ "$current" == "$selected" ]] || { echo 'Install target changed.' >&2; exit 1; }
+    shopt -s dotglob
+    for item in "$output"/*; do
+        [[ ${item##*/} == EFI ]] || cp -Rn -- "$item" .
+    done
+    cp -Rn -- "$output/EFI" .
+    sync -f .
+    echo "Installed on $selected. Select that volume from the UEFI one-time boot menu."
+fi

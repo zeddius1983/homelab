@@ -2,10 +2,8 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-release=v2026.12.20.2
-revision=7da9fa2e1680cce306cf7169f3c03c89bb8920e7
+VRAMSHARE_RELEASE=v2026.12.20.3
 root=/opt/homelab/vramshare
-checkout="$root/$release"
 command_path=/usr/local/bin/vramshare
 
 case "${1:-install}" in
@@ -22,9 +20,21 @@ case "${1:-install}" in
         fi
         exit 0
         ;;
-    install) ;;
-    *) echo "Usage: $0 [install|uninstall]" >&2; exit 2 ;;
+    install) release=$VRAMSHARE_RELEASE ;;
+    VRAMSHARE_RELEASE=*) release=${1#*=} ;;
+    *) echo "Usage: $0 [install|uninstall|VRAMSHARE_RELEASE=<tag>]" >&2; exit 2 ;;
 esac
+
+# Only expose reviewed commits to the privileged boot installer.
+case "$release" in
+    v2026.12.20.3) revision=1a551b17ad8f333e691b7d688ad6444f2aa2f60e ;;
+    v2026.12.20.2) revision=7da9fa2e1680cce306cf7169f3c03c89bb8920e7 ;;
+    v2026.12.20) revision=5c753ab912035ad0db8f77a014ff9870f6799c44 ;;
+    v2026.12.19.2) revision=f477c3c1424e0699c9afda04b01c88ada55f1e62 ;;
+    v2026.12.19) revision=600d19eafa772de300206e85b968faf37a560241 ;;
+    *) echo "Unsupported vramshare release: $release" >&2; exit 2 ;;
+esac
+checkout="$root/$release"
 
 if [[ $(uname -s) != Linux ]]; then
     echo 'VRAMShare requires a Linux host.' >&2
@@ -68,6 +78,7 @@ else
     sudo install -m 755 "$here/vramshare" "$checkout/vramshare"
 fi
 sudo install -d -m 755 /usr/local/bin
+printf '%s\n' "$release" | sudo tee "$checkout/release" >/dev/null
 sudo ln -sfn -- "$checkout/vramshare" "$command_path"
 
 # Only prune managed release directories after the new launcher is in place.

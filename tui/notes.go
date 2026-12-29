@@ -46,7 +46,7 @@ func (p *infoPanel) releaseNotes(a App, upd *appUpdate, width int) string {
 func notesMarkdown(a App, upd *appUpdate) string {
 	var b strings.Builder
 	switch {
-	case a.HostOnly || !a.HasWizard:
+	case !a.HasWizard || (a.HostOnly && len(releasePages(a)) == 0):
 		b.WriteString("# " + a.Name + "\n\nThis app has no release picker, so there is no release to track.\n")
 		return b.String()
 	case a.Record == nil || a.Record.Release == "":

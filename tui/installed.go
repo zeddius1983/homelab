@@ -28,6 +28,25 @@ type InstallRecord struct {
 	BuiltAt time.Time
 }
 
+// A versioned host launcher carries its release beside the executable.
+// Resolving the current link also handles version switches and removal.
+func hostInstallRecord(name string) *InstallRecord {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	for _, bin := range []string{filepath.Join(home, ".local", "bin"), "/usr/local/bin"} {
+		exe, err := filepath.EvalSymlinks(filepath.Join(bin, name))
+		if err != nil {
+			continue
+		}
+		if tag := readTrimmed(filepath.Join(filepath.Dir(exe), "release")); tag != "" {
+			return &InstallRecord{Release: tag}
+		}
+	}
+	return nil
+}
+
 func stateSubdir(project, sub string) string {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {
