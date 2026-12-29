@@ -314,7 +314,12 @@ cmd_setup() {
     if is_hostonly_installer "$app"; then
         echo "==> '$app' is a host-only install (no container) — running install.sh on the host..."
         echo ""
-        bash "$APPS_DIR/$app/install.sh" || { echo "Error: install.sh failed for '$app'" >&2; exit 1; }
+        local -a selections=()
+        local token
+        while IFS= read -r token; do
+            [[ "$token" == --build-arg ]] || selections+=("$token")
+        done < <(wizard_build_args "$app")
+        bash "$APPS_DIR/$app/install.sh" "${selections[@]}" || { echo "Error: install.sh failed for '$app'" >&2; exit 1; }
         return  # dispatcher (homelab.sh) calls cmd_setup_finish next
     fi
 

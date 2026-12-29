@@ -28,6 +28,26 @@ type InstallRecord struct {
 	BuiltAt time.Time
 }
 
+// A versioned host launcher carries its release beside the executable.
+// Resolving the current link also handles version switches and removal.
+func hostInstallRecord(name string) *InstallRecord {
+	// Distrobox shares HOME, but the system launcher and /opt belong to the host.
+	out, err := hostCommand("sh", "-c", `
+		for bin in "$HOME/.local/bin" /usr/local/bin; do
+			exe=$(readlink -f "$bin/$1") || continue
+			[ -f "$exe" ] || continue
+			release="${exe%/*}/release"
+			[ -s "$release" ] && exec cat "$release"
+		done
+		exit 1
+	`, "host-release", name).Output()
+	tag := strings.TrimSpace(string(out))
+	if err != nil || tag == "" {
+		return nil
+	}
+	return &InstallRecord{Release: tag}
+}
+
 func stateSubdir(project, sub string) string {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {

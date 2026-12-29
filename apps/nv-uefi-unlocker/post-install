@@ -1,0 +1,2 @@
+Run nv-uefi-unlocker install /path/to/mounted/data-volume to install on an empty FAT32 data partition.
+Run nv-uefi-unlocker --help for options.

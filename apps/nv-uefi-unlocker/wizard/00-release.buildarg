@@ -1,0 +1,6 @@
+Select nv-uefi-unlocker release
+Choose a verified Linux bundle. v2.3.0-rc6 is a pre-release.
+setup
+arg|NV_UEFI_RELEASE
+items-cmd|printf '%s\n' v2.2.1 v2.2.0 v2.3.0-rc6
+notes-repo|physicsdolphin/nv-uefi-unlocker

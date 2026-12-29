@@ -1,0 +1,6 @@
+Select vramshare release
+Choose the host tools and boot installer. Setup does not activate the driver.
+setup
+arg|VRAMSHARE_RELEASE
+releases|Cinderella-Man/vramshare
+tag-match|^v2026\.12\.(19(\.2)?|20(\.[23])?)$

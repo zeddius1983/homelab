@@ -331,8 +331,12 @@ _wizard_buildarg_values() {
     sed -n 's/^extra|//p' "$page" | tr -d '\r' | cut -d'|' -f1
 }
 
-# The build default for an arg: its ARG line in the app's Dockerfile(s).
+# Read literal defaults from the host installer or the image ARG lines.
 _wizard_arg_default() {  # _wizard_arg_default <app> <ARG>
+    if [[ -f "$APPS_DIR/$1/host-only" ]]; then
+        sed -n "s/^$2=//p" "$APPS_DIR/$1/install.sh" | head -1
+        return
+    fi
     grep -hoE "^ARG $2=[^[:space:]]+" "$APPS_DIR/$1"/Dockerfile* 2>/dev/null \
         | head -1 | cut -d= -f2-
 }
