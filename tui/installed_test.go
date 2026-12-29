@@ -262,3 +262,19 @@ func TestHostInstallRecordFollowsLauncher(t *testing.T) {
 		t.Fatal("removed launcher still reports an installed release")
 	}
 }
+
+func TestHostInstallRecordUsesHostHelper(t *testing.T) {
+	helper := filepath.Join(t.TempDir(), "distrobox-host-exec")
+	if err := os.WriteFile(helper, []byte(`#!/bin/sh
+[ "$1" = sh ] && [ "$5" = vramshare ] || exit 1
+echo v2026.12.20.3
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	old := hostExecPath
+	hostExecPath = helper
+	t.Cleanup(func() { hostExecPath = old })
+	if r := hostInstallRecord("vramshare"); r == nil || r.Release != "v2026.12.20.3" {
+		t.Fatalf("expected release from host helper, got %+v", r)
+	}
+}
