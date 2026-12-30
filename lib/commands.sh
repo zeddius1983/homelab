@@ -74,6 +74,36 @@ record_install() {
     return 0
 }
 
+resolve_create_flags_file() {
+    local app="$1" variant="" flags_file="$APPS_DIR/$app/create_flags"
+    if declare -F wizard_create_variant >/dev/null 2>&1; then
+        variant="$(wizard_create_variant "$app")"
+    fi
+    [[ -n "$variant" && -f "$APPS_DIR/$app/create_flags.$variant" ]] \
+        && flags_file="$APPS_DIR/$app/create_flags.$variant"
+    printf '%s\n' "$flags_file"
+}
+
+# Fail fast if an app requests NVIDIA CDI passthrough (--device nvidia.com/gpu=...)
+# but the host has no generated CDI spec yet. Without this, `distrobox create`
+# succeeds and leaves a broken `Created`-state box that only fails later on
+# `distrobox enter` with "unresolvable CDI devices nvidia.com/gpu=all".
+require_nvidia_cdi() {
+    local app="$1" flags_file cdi_etc cdi_run
+    flags_file="$(resolve_create_flags_file "$app")"
+    [[ -f "$flags_file" ]] || return 0
+    grep -q 'nvidia\.com/gpu=' "$flags_file" || return 0
+    cdi_etc="${HOMELAB_CDI_ETC:-/etc/cdi/nvidia.yaml}"
+    cdi_run="${HOMELAB_CDI_RUN:-/var/run/cdi/nvidia.yaml}"
+    if [[ -f "$cdi_etc" || -f "$cdi_run" ]]; then
+        return 0
+    fi
+    echo "Error: '$app' requests NVIDIA CDI passthrough (--device nvidia.com/gpu=...)," >&2
+    echo "       but no NVIDIA CDI spec was found at $cdi_etc or $cdi_run." >&2
+    echo "       Run 'homelab setup nvidia-cdi-service' on the host first." >&2
+    return 1
+}
+
 cmd_create() {
     local app="$1" box image
     box="$(box_name "$app")"; image="$(active_image_name "$app")"
@@ -81,6 +111,7 @@ cmd_create() {
         echo "==> Distrobox '$box' already exists, skipping"
         return
     fi
+    require_nvidia_cdi "$app" || exit 1
     echo "==> Creating distrobox '$box'..."
     # A .runtime wizard page may select a variant (e.g. amd/nvidia). When set:
     #   create_flags.<variant>  overrides create_flags (podman --additional-flags)
@@ -88,11 +119,9 @@ cmd_create() {
     #                           cannot be passed through --additional-flags
     # With no wizard selection (non-interactive create), the plain create_flags
     # file is used, preserving previous behavior.
-    local variant
+    local variant flags_file
     variant="$(wizard_create_variant "$app")"
-    local flags_file="$APPS_DIR/$app/create_flags"
-    [[ -n "$variant" && -f "$APPS_DIR/$app/create_flags.$variant" ]] \
-        && flags_file="$APPS_DIR/$app/create_flags.$variant"
+    flags_file="$(resolve_create_flags_file "$app")"
 
     local -a create_cmd=(distrobox create --name "$box" --image "$image" --yes --no-entry)
     if [[ -n "$variant" && -f "$APPS_DIR/$app/create_args.$variant" ]]; then
@@ -322,6 +351,10 @@ cmd_setup() {
         bash "$APPS_DIR/$app/install.sh" "${selections[@]}" || { echo "Error: install.sh failed for '$app'" >&2; exit 1; }
         return  # dispatcher (homelab.sh) calls cmd_setup_finish next
     fi
+
+    # Validate host prerequisites (e.g. NVIDIA CDI spec) before removing any
+    # existing working box or image.
+    require_nvidia_cdi "$app" || exit 1
 
     local renamed_from_file="$APPS_DIR/$app/renamed-from"
     if [[ -f "$renamed_from_file" ]]; then

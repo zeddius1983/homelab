@@ -74,4 +74,29 @@ resolve_export_bin test-box test-command > "$work/output" 2> "$work/error"
 grep -qx '/usr/bin/test-command' "$work/output" || fail 'wrong resolved binary path'
 grep -q 'visible stderr notice' "$work/error" || fail 'successful lookup suppressed stderr'
 
+# NVIDIA CDI preflight: apps requesting --device nvidia.com/gpu=... must fail
+# fast when no CDI spec exists (before removing any existing box/image), and
+# pass once /etc/cdi/nvidia.yaml or /var/run/cdi/nvidia.yaml is present.
+mkdir -p "$APPS_DIR/cdi-app"
+printf -- '--device nvidia.com/gpu=all\n' > "$APPS_DIR/cdi-app/create_flags"
+if HOMELAB_CDI_ETC="$work/no-etc.yaml" HOMELAB_CDI_RUN="$work/no-run.yaml" \
+    require_nvidia_cdi cdi-app > "$work/output" 2> "$work/error"; then
+    fail 'require_nvidia_cdi passed without CDI spec'
+fi
+grep -q 'homelab setup nvidia-cdi-service' "$work/error" \
+    || fail 'require_nvidia_cdi error did not mention nvidia-cdi-service'
+
+touch "$work/nvidia.yaml"
+HOMELAB_CDI_ETC="$work/nvidia.yaml" HOMELAB_CDI_RUN="$work/no-run.yaml" \
+    require_nvidia_cdi cdi-app \
+    || fail 'require_nvidia_cdi failed when /etc/cdi/nvidia.yaml exists'
+
+HOMELAB_CDI_ETC="$work/no-etc.yaml" HOMELAB_CDI_RUN="$work/nvidia.yaml" \
+    require_nvidia_cdi cdi-app \
+    || fail 'require_nvidia_cdi failed when /var/run/cdi/nvidia.yaml exists'
+
+HOMELAB_CDI_ETC="$work/no-etc.yaml" HOMELAB_CDI_RUN="$work/no-run.yaml" \
+    require_nvidia_cdi test \
+    || fail 'require_nvidia_cdi failed for non-CDI app'
+
 echo 'export initialization/lookup tests passed'
