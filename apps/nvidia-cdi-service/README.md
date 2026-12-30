@@ -39,14 +39,13 @@ no box recreation is ever needed.
 
 ## Requirements
 
-- **NVIDIA Container Toolkit** on the host (provides `nvidia-ctk`):
-  - Debian/Ubuntu: `apt install nvidia-container-toolkit`
-  - Fedora: `dnf install nvidia-container-toolkit`
-  - Arch: `pacman -S nvidia-container-toolkit`
-- systemd (any of the above).
+- systemd on the host (Arch/CachyOS, Debian/Ubuntu/Mint, or Fedora).
+- **NVIDIA Container Toolkit** (`nvidia-ctk`) — **installed automatically** during `homelab setup nvidia-cdi-service` if missing:
+  - Arch / CachyOS: `pacman -S nvidia-container-toolkit`
+  - Debian / Ubuntu / Mint: adds NVIDIA's official `libnvidia-container` APT repo + keyring, then installs `nvidia-container-toolkit`
+  - Fedora: adds NVIDIA's official `libnvidia-container` RPM repo, then installs `nvidia-container-toolkit`
 
-The unit has `ConditionPathExists=/usr/bin/nvidia-ctk`, so it self-skips on a host
-that doesn't have the toolkit yet.
+The unit has `ConditionPathExists=/usr/bin/nvidia-ctk`, so it self-skips at boot on unsupported distros until the toolkit is installed manually.
 
 ## Install
 
@@ -54,8 +53,7 @@ that doesn't have the toolkit yet.
 homelab setup nvidia-cdi-service
 ```
 
-Runs `install.sh` on the host: copies the unit to `/etc/systemd/system`,
-`daemon-reload`, `enable --now`. You'll be prompted for sudo.
+Runs `install.sh` on the host: installs `nvidia-container-toolkit` if missing, copies the unit to `/etc/systemd/system`, `daemon-reload`, and `enable --now`. You'll be prompted for sudo.
 
 ## Remove
 
@@ -63,7 +61,7 @@ Runs `install.sh` on the host: copies the unit to `/etc/systemd/system`,
 homelab rm nvidia-cdi-service
 ```
 
-Disables and deletes the unit (leaves the current `/etc/cdi/nvidia.yaml` in place).
+Disables and deletes the unit (leaves `nvidia-container-toolkit` and the current `/etc/cdi/nvidia.yaml` in place).
 
 ## Files
 
