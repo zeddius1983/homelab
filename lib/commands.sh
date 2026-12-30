@@ -75,7 +75,8 @@ record_install() {
 }
 
 resolve_create_flags_file() {
-    local app="$1" variant="" flags_file="$APPS_DIR/$app/create_flags"
+    local app="$1" variant=""
+    local flags_file="$APPS_DIR/$app/create_flags"
     if declare -F wizard_create_variant >/dev/null 2>&1; then
         variant="$(wizard_create_variant "$app")"
     fi
