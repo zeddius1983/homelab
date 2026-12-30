@@ -142,8 +142,22 @@ preflight() {
                 "$C_ERR" "$C_OFF" "$(join_by ', ' "${missing[@]}")" >&2
             printf '       podman:    https://podman.io/docs/installation\n' >&2
             printf '       distrobox: https://distrobox.it/#installation\n' >&2
+            printf '                  (v2 recommended: curl -fsSL https://raw.githubusercontent.com/89luca89/distrobox/main/install | sudo sh -s -- --v2)\n' >&2
             printf '       Re-run with --skip-checks to install anyway.\n' >&2
             exit 1
+        fi
+    fi
+
+    # Warn if an older Distrobox v1 (1.x) is installed: homelab targets
+    # Distrobox v2 by default, though v1 continues to work.
+    if have distrobox && ((!updating)); then
+        local dbx_ver
+        dbx_ver="$(distrobox --version 2>/dev/null | head -1 || true)"
+        if [[ "$dbx_ver" =~ (^|[[:space:]:])1\. ]]; then
+            warn "detected Distrobox v1 (${dbx_ver}); homelab targets Distrobox v2 by default.
+         v1 still works, or upgrade to v2 with:
+           curl -fsSL https://raw.githubusercontent.com/89luca89/distrobox/main/install | sudo sh -s -- --v2
+           distrobox migrate --all"
         fi
     fi
 
