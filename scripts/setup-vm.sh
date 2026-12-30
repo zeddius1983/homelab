@@ -29,8 +29,8 @@ sudo apt-get install -y --no-install-recommends \
 
 # ── Distrobox ────────────────────────────────────────────────────────────────
 
-echo "==> Installing distrobox (latest via official installer)..."
-curl -fsSL https://raw.githubusercontent.com/89luca89/distrobox/main/install | sudo sh
+echo "==> Installing distrobox v2 (via official installer)..."
+curl -fsSL https://raw.githubusercontent.com/89luca89/distrobox/main/install | sudo sh -s -- --v2
 
 # ── Podman: rootless configuration ───────────────────────────────────────────
 

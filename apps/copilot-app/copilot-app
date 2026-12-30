@@ -2,7 +2,7 @@
 # Launcher for the GitHub Copilot app inside copilot-app-box.
 #
 # The package's desktop entry claims ghapp://, github-app:// and gh:// links.
-# Exported as-is, its Exec is `distrobox-enter ...`, which exists on the host
+# Exported as-is, its Exec is `distrobox enter ...`, which exists on the host
 # but not in other boxes, so a link clicked in Chrome (chrome-box) went nowhere.
 # The image drops MimeType= from that entry, and this script registers a hidden
 # handler instead whose Exec is the `bin:` export in ~/.local/bin: that wrapper

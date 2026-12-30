@@ -6,7 +6,15 @@ Install Linux apps into [Distrobox](https://distrobox.it/) containers and use th
 
 ## Quick start
 
-You need [Distrobox](https://distrobox.it/#installation) and [Podman](https://podman.io/docs/installation) on the host (Docker works too).
+You need [Distrobox](https://distrobox.it/#installation) (v2 recommended) and [Podman](https://podman.io/docs/installation) on the host (Docker works too).
+
+To install Distrobox v2 directly from upstream (if your distro still ships v1):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/89luca89/distrobox/main/install | sudo sh -s -- --v2
+```
+
+Upgrading an existing host from Distrobox v1? Run `distrobox migrate --all` to move existing boxes to the v2 layout (or let `homelab setup <app>` recreate them).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zeddius1983/homelab/main/install.sh | bash

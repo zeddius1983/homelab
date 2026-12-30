@@ -351,7 +351,7 @@ sharing one profile is how profiles get corrupted.
     "$HOME/.local/share/applications/chrome-<app-id>-Default.desktop"
   ```
 
-  which rewrites `Exec=` to go through `distrobox-enter`. `homelab export chrome`
+  which rewrites `Exec=` to go through `distrobox enter`. `homelab export chrome`
   does not do this for you — it only handles `google-chrome` itself, and its
   duplicate cleanup keys on the entry's `Name=`, so PWA entries are left alone.
 - **`vainfo` is in the image on purpose** — it is the only way to tell "the

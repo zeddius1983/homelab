@@ -35,7 +35,7 @@ This file provides guidance to coding agents (Claude Code, Codex, OpenCode, and 
 
 ## What this project does
 
-Packages Linux GUI and CLI applications into [Distrobox](https://distrobox.it/) containers and exports them to the host so they behave like natively installed apps. Each app lives under `apps/<name>/` and is managed via `homelab.sh`.
+Packages Linux GUI and CLI applications into [Distrobox](https://distrobox.it/) containers (targeting Distrobox v2 by default; v1 remains compatible) and exports them to the host so they behave like natively installed apps. Each app lives under `apps/<name>/` and is managed via `homelab.sh`.
 
 ## Runtime environment
 
@@ -383,6 +383,7 @@ Distribution is a GitHub Release per CalVer tag; full detail in
 
 ## Known pitfalls
 
+- **`distrobox-export --bin` protects non-distrobox host binaries (v2.0+)**: re-exporting an existing `# distrobox_binary` wrapper succeeds as before, but if a non-distrobox file with the same name already exists in `~/.local/bin`, `distrobox-export --bin` refuses to overwrite it unless `--force` is passed.
 - **`app:` + manual `.desktop`**: `distrobox-export --app` cannot find `.desktop` files that weren't installed by the package manager. Use `gui:` + a wrapper script in `/usr/bin/` instead.
 - **`/usr/local/bin` not in system PATH**: `command -pv` (used to locate binaries for `bin:`, `desktop:`, `gui:` exports) searches the system default PATH. Place wrapper scripts in `/usr/bin/`, not `/usr/local/bin/`.
 - **WGPU / egui GUI apps**: Require `vulkan-loader` + `mesa-vulkan-drivers` in the container. Missing these produces `Failed to create surface for any enabled backend`.
