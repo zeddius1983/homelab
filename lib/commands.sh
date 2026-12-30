@@ -85,21 +85,40 @@ resolve_create_flags_file() {
 }
 
 # Fail fast if an app requests NVIDIA CDI passthrough (--device nvidia.com/gpu=...)
-# but the host has no generated CDI spec yet. Without this, `distrobox create`
+# but the host has no generated NVIDIA CDI spec yet. Without this, `distrobox create`
 # succeeds and leaves a broken `Created`-state box that only fails later on
 # `distrobox enter` with "unresolvable CDI devices nvidia.com/gpu=all".
+# Scans all *.yaml and *.json spec files in /etc/cdi and /var/run/cdi (matching
+# CDI's spec discovery) rather than hardcoding nvidia.yaml.
 require_nvidia_cdi() {
-    local app="$1" flags_file cdi_etc cdi_run
+    local app="$1" flags_file dir f
     flags_file="$(resolve_create_flags_file "$app")"
     [[ -f "$flags_file" ]] || return 0
     grep -q 'nvidia\.com/gpu=' "$flags_file" || return 0
-    cdi_etc="${HOMELAB_CDI_ETC:-/etc/cdi/nvidia.yaml}"
-    cdi_run="${HOMELAB_CDI_RUN:-/var/run/cdi/nvidia.yaml}"
-    if [[ -f "$cdi_etc" || -f "$cdi_run" ]]; then
-        return 0
+
+    local -a cdi_dirs=()
+    if [[ -n "${HOMELAB_CDI_DIRS:-}" ]]; then
+        IFS=: read -r -a cdi_dirs <<< "$HOMELAB_CDI_DIRS"
+    else
+        cdi_dirs=(/etc/cdi /var/run/cdi)
     fi
+
+    local prev_nullglob=0
+    shopt -q nullglob && prev_nullglob=1
+    shopt -s nullglob
+    for dir in "${cdi_dirs[@]}"; do
+        [[ -d "$dir" ]] || continue
+        for f in "$dir"/*.yaml "$dir"/*.json; do
+            if [[ -f "$f" ]] && grep -q 'nvidia\.com/gpu' "$f" 2>/dev/null; then
+                ((prev_nullglob)) || shopt -u nullglob
+                return 0
+            fi
+        done
+    done
+    ((prev_nullglob)) || shopt -u nullglob
+
     echo "Error: '$app' requests NVIDIA CDI passthrough (--device nvidia.com/gpu=...)," >&2
-    echo "       but no NVIDIA CDI spec was found at $cdi_etc or $cdi_run." >&2
+    echo "       but no NVIDIA CDI spec was found in ${cdi_dirs[*]}." >&2
     echo "       Run 'homelab setup nvidia-cdi-service' on the host first." >&2
     return 1
 }

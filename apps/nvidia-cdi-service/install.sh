@@ -32,6 +32,13 @@ uninstall() {
     sudo systemctl disable --now "${UNIT}" 2>/dev/null || true
     sudo rm -f "${DEST}"
     remove_old
+    local unit
+    for unit in nvidia-cdi-refresh.path nvidia-cdi-refresh.service; do
+        if [[ -L "/etc/systemd/system/${unit}" && "$(readlink "/etc/systemd/system/${unit}")" == "/dev/null" ]]; then
+            echo "==> Unmasking upstream unit ${unit}..."
+            sudo systemctl unmask "${unit}"
+        fi
+    done
     sudo systemctl daemon-reload
     echo "==> Removed. (Existing /etc/cdi/nvidia.yaml left in place.)"
 }
@@ -82,6 +89,28 @@ install_toolkit() {
 
 install_toolkit
 
+# Current nvidia-container-toolkit packages (notably on Debian/Ubuntu) ship and
+# enable nvidia-cdi-refresh.{path,service}, which generates /var/run/cdi/nvidia.yaml
+# without --disable-hook disable-device-node-modification. Because /var/run/cdi
+# takes precedence over /etc/cdi in CDI spec resolution, that spec would shadow
+# ours and reintroduce the Distrobox hook failure. Mask those units and remove
+# any competing runtime spec before enabling nvidia-cdi-service.
+disable_upstream_cdi_refresh() {
+    local unit
+    for unit in nvidia-cdi-refresh.path nvidia-cdi-refresh.service; do
+        if systemctl list-unit-files "$unit" 2>/dev/null | grep -q "^${unit}"; then
+            echo "==> Masking conflicting upstream unit ${unit}..."
+            sudo systemctl disable --now "$unit" 2>/dev/null || true
+            sudo systemctl mask "$unit"
+        fi
+    done
+    if [[ -e /var/run/cdi/nvidia.yaml ]]; then
+        echo "==> Removing competing /var/run/cdi/nvidia.yaml..."
+        sudo rm -f /var/run/cdi/nvidia.yaml
+    fi
+}
+
+disable_upstream_cdi_refresh
 remove_old
 
 echo "==> Installing ${UNIT} -> ${DEST}"

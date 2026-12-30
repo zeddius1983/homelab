@@ -75,27 +75,30 @@ grep -qx '/usr/bin/test-command' "$work/output" || fail 'wrong resolved binary p
 grep -q 'visible stderr notice' "$work/error" || fail 'successful lookup suppressed stderr'
 
 # NVIDIA CDI preflight: apps requesting --device nvidia.com/gpu=... must fail
-# fast when no CDI spec exists (before removing any existing box/image), and
-# pass once /etc/cdi/nvidia.yaml or /var/run/cdi/nvidia.yaml is present.
-mkdir -p "$APPS_DIR/cdi-app"
+# fast when no NVIDIA CDI spec exists (before removing any existing box/image),
+# and pass when any *.yaml or *.json spec in the CDI dirs provides nvidia.com/gpu.
+mkdir -p "$APPS_DIR/cdi-app" "$work/cdi-etc" "$work/cdi-run"
 printf -- '--device nvidia.com/gpu=all\n' > "$APPS_DIR/cdi-app/create_flags"
-if HOMELAB_CDI_ETC="$work/no-etc.yaml" HOMELAB_CDI_RUN="$work/no-run.yaml" \
+printf 'kind: amd.com/gpu\n' > "$work/cdi-etc/amd.yaml"
+if HOMELAB_CDI_DIRS="$work/cdi-etc:$work/cdi-run" \
     require_nvidia_cdi cdi-app > "$work/output" 2> "$work/error"; then
-    fail 'require_nvidia_cdi passed without CDI spec'
+    fail 'require_nvidia_cdi passed without an NVIDIA CDI spec'
 fi
 grep -q 'homelab setup nvidia-cdi-service' "$work/error" \
     || fail 'require_nvidia_cdi error did not mention nvidia-cdi-service'
 
-touch "$work/nvidia.yaml"
-HOMELAB_CDI_ETC="$work/nvidia.yaml" HOMELAB_CDI_RUN="$work/no-run.yaml" \
+printf '{"kind": "nvidia.com/gpu"}\n' > "$work/cdi-etc/gpu.json"
+HOMELAB_CDI_DIRS="$work/cdi-etc:$work/cdi-run" \
     require_nvidia_cdi cdi-app \
-    || fail 'require_nvidia_cdi failed when /etc/cdi/nvidia.yaml exists'
+    || fail 'require_nvidia_cdi failed when custom *.json spec provides nvidia.com/gpu'
 
-HOMELAB_CDI_ETC="$work/no-etc.yaml" HOMELAB_CDI_RUN="$work/nvidia.yaml" \
+rm -f "$work/cdi-etc/gpu.json"
+printf 'kind: nvidia.com/gpu\n' > "$work/cdi-run/nvidia.yaml"
+HOMELAB_CDI_DIRS="$work/cdi-etc:$work/cdi-run" \
     require_nvidia_cdi cdi-app \
-    || fail 'require_nvidia_cdi failed when /var/run/cdi/nvidia.yaml exists'
+    || fail 'require_nvidia_cdi failed when runtime *.yaml spec provides nvidia.com/gpu'
 
-HOMELAB_CDI_ETC="$work/no-etc.yaml" HOMELAB_CDI_RUN="$work/no-run.yaml" \
+HOMELAB_CDI_DIRS="$work/no-such-dir" \
     require_nvidia_cdi test \
     || fail 'require_nvidia_cdi failed for non-CDI app'
 
